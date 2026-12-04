@@ -1,0 +1,7 @@
+# #20 weight-decay placement (H4), "fused" side: decoupled decay 1e-4 added to
+# the optimizer step and rounded ONCE, in bf16_rtn. Its partner is
+# abl_decay_separate.yaml; the two differ only in precision.decay_mode.
+inherit: abl_precision_bf16_rtn.yaml
+precision:
+  weight_decay: 1.0e-4
+  decay_mode: fused

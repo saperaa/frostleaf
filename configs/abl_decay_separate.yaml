@@ -1,0 +1,7 @@
+# #20 weight-decay placement (H4), "separate" side: the optimizer step is rounded,
+# then decay 1e-4 is applied and rounded again (like Keras AdamW), in bf16_rtn.
+# H4: the separate decay step, lr*wd*w ~ 1e-5*1e-4*0.01 = 1e-11, is far below half a
+# bf16 step (~3e-5 at w = 0.01), so it is swallowed entirely.
+inherit: abl_decay_fused.yaml
+precision:
+  decay_mode: separate

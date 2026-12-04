@@ -1,0 +1,6 @@
+# Ablation (#19, H1): Model A trained from scratch with precision mixed.
+# Everything else = model_a.yaml (the fp32 side is model_a.yaml, the #16 run).
+# H1 compares Model A's freeze rate with Model C's in the same mode.
+inherit: model_a.yaml
+precision:
+  mode: mixed
