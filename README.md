@@ -36,7 +36,7 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 ## Status
 - **Phase 1 (topic settled): done.** Problem, metric, hypotheses, roles, repository.
 - **Phase 2 (baselines ready): done.** Real-data EDA (`notebooks/01_eda.ipynb`), leaf-grouped leak-free splits (`data/splits/`), both baselines measured, Colab timing (160 px), experiment logger.
-- **Phase 3 (models training): next.** Models A, B and C end to end with `src/train.py`.
+- **Phase 3 (models training): in progress.** `src/train.py` and Models A, B, C are merged; Model A beats both baselines (below); ablations are running.
 
 ## Setup and commands
 ```bash
@@ -46,9 +46,10 @@ python data/download.py                       # PlantVillage + PlantDoc into dat
 python -m src.data check                      # leakage check on the committed split
 python -m src.baselines --author <name>       # both baselines on validation (~8 min on Colab CPU)
 python -m experiments.sanity_bf16_freeze      # bf16 freeze sanity check (~1 min on CPU)
+python -m src.train --config model_a.yaml --author <name>               # one training run -> experiments/log.csv
 python -m src.compare_runs --a <run_id> --b <run_id> --name <ablation>   # per-class recall + overfitting gap of two runs
 ```
-Training (`src/train.py`), evaluation and the demo are added in Phases 3–4.
+Each run appends a row to `experiments/log.csv`, saves curves to `experiments/curves/` and writes `experiments/runs/<run_id>/`. Evaluation on the test set and the demo come in Phase 4.
 
 ## Datasets
 - PlantVillage: https://huggingface.co/datasets/mohanty/PlantVillage (Hughes & Salathé 2015; Mohanty et al. 2016)
@@ -76,4 +77,11 @@ Every model is reported as an improvement over these numbers. Produced by `pytho
 | Logistic regression (balanced) | 32 x 32 x 3 pixels, standardised on train | **0.617** | 69.0% |
 
 ## Results
-Filled in at the end of Phase 4.
+Phase 3, validation split (the test set stays untouched until Phase 4).
+
+| Model | Run | Val macro-F1 | Val accuracy | Val ROC-AUC | Epochs (best) | Params |
+|---|---|---|---|---|---|---|
+| Logistic regression (baseline) | `20261126-1320-…` | 0.617 | 69.0% | 0.967 | – | 116,774 |
+| **Model A**, CNN from scratch, Adam 1e-3, fp32 | `20261204-1605-modelA-ref-s42` | **0.833** | **85.6%** | 0.996 | 10 (5) | 400,102 |
+
+Model A beats the logistic regression on 34 of 38 classes. Its weakest classes are Corn Northern Leaf Blight (recall 0.44), Tomato Late blight (0.45) and Tomato Spider mites (0.53). Validation loss swings widely between epochs (0.49 at epoch 5, 2.68 at epoch 8) while training loss falls steadily, so the best epoch is partly luck at lr 1e-3; the learning-rate study (#23) and a learning-rate schedule are the follow-ups. Final results (3 seeds, test set, PlantDoc) are added in Phase 4.
