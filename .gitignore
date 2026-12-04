@@ -10,3 +10,6 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 .env
+
+# trained weights (large; kept on Drive, not in git)
+experiments/runs/*/model.weights.h5
