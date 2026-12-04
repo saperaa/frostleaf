@@ -1,0 +1,5 @@
+# Ablation (#22): no augmentation. Everything else = base.yaml
+# The "flip + rotate" side is base.yaml itself, i.e. the #17 Model C run.
+inherit: base.yaml
+data:
+  augmentation: []
