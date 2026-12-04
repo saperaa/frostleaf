@@ -1,0 +1,6 @@
+# Ablation (#18): fine-tune the last TWO ResNet-50 stages (conv4 + conv5) instead
+# of conv5 only. Everything else = base.yaml. Trainable params 15,031,334 -> 22,119,462
+# (report/model_b_c_design.md). The 1-stage side is base.yaml, i.e. the #17 Model C run.
+inherit: base.yaml
+model:
+  unfreeze_blocks: 2

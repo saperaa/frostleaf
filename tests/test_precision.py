@@ -241,3 +241,25 @@ def test_train_step_compiles_with_xla_and_matches_eager_graph():
         model.fit(x, y, batch_size=32, epochs=2, shuffle=False, verbose=0)
         finals[jit] = model.get_weights()[0]
     assert np.array_equal(finals[False], finals[True])
+
+
+def test_rtn_bit_identical_to_bf16_cast():
+    """The bit-level RTN equals tf.cast to bfloat16 and back, ties and signs included."""
+    rng = np.random.default_rng(0)
+    x = np.concatenate([
+        rng.normal(size=20_000).astype(np.float32) * 10.0 ** rng.integers(-6, 4, size=20_000),
+        # exact ties (low 16 bits = 0x8000) with even and odd kept bits, both signs
+        (np.arange(1, 2001, dtype=np.uint32) << 16 | 0x8000).view(np.float32),
+        -(np.arange(1, 2001, dtype=np.uint32) << 16 | 0x8000).view(np.float32),
+        np.array([0.0, -0.0, 1.0, -1.0, 3.4e38, -3.4e38], np.float32),
+    ]).astype(np.float32)
+    expected = tf.cast(tf.cast(x, tf.bfloat16), tf.float32).numpy()
+    np.testing.assert_array_equal(round_to_bf16(tf.constant(x)).numpy(), expected)
+
+
+def test_rtn_still_rounds_under_xla():
+    """Compiled with XLA (as Keras does on GPU), a sub-half-ULP update is still lost."""
+    w = round_to_bf16(tf.constant([0.05] * 8))
+    compiled = tf.function(lambda v: round_to_bf16(v - 1e-5), jit_compile=True)
+    np.testing.assert_array_equal(compiled(w).numpy(), w.numpy())
+    assert _is_bf16_representable(compiled(tf.random.normal([1000], seed=4)).numpy())
