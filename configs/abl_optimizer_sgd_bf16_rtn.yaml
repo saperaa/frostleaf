@@ -1,0 +1,5 @@
+# #24 optimizer study (H3): plain SGD with bf16 weight storage (round to nearest).
+# Its fp32 partner is abl_optimizer_sgd.yaml; the H3 question is the gap between the two.
+inherit: abl_optimizer_sgd.yaml
+precision:
+  mode: bf16_rtn

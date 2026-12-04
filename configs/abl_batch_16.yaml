@@ -1,0 +1,6 @@
+# #23 batch-size study: batch 16 at the best lr of the lr study.
+# If the lr study picks 1e-4 or 1e-6, change 'inherit' to that abl_lr_*.yaml before running,
+# so this config still changes ONE factor (batch size) from the chosen reference.
+inherit: base.yaml
+train:
+  batch_size: 16

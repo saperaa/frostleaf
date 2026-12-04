@@ -1,0 +1,4 @@
+# #24 optimizer study (H3): SGD with momentum 0.9, fp32. Everything else = base.yaml
+inherit: base.yaml
+train:
+  optimizer: sgd_momentum
