@@ -1,0 +1,4 @@
+# #23 learning-rate study: lr 1e-6 on Model C. Everything else = base.yaml (lr 1e-5)
+inherit: base.yaml
+train:
+  lr: 1.0e-6
