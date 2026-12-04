@@ -31,7 +31,7 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 | Mohamed Mostafa | [@mufargella](https://github.com/mufargella) | Data Engineer | `src/data.py`, `data/` (download, splits, PlantDoc map), `src/compare_runs.py`, `notebooks/02_data_ablations.ipynb` |
 | [@Homd11](https://github.com/Homd11) | [@Homd11](https://github.com/Homd11) | Model Architect | `src/precision.py`, `src/models.py` (Models A–C), `report/model_a_design.md` |
 | Muhammed Adel | [@MuhammedAdel68](https://github.com/MuhammedAdel68) | Experimentation Engineer | `src/experiment_log.py`, `experiments/`, `notebooks/00_colab_timing.ipynb` |
-| Marawan Khaled | [@marawankhaled77](https://github.com/marawankhaled77) | Evaluation & Deployment | `src/evaluate.py`, `src/predict.py`, `data/plantdoc_exclude.csv`, `app/` |
+| Marawan Khaled | [@marawankhaled77](https://github.com/marawankhaled77) | Evaluation & Deployment | `src/evaluate.py`, `src/error_analysis.py`, `src/predict.py`, `data/plantdoc_exclude.csv`, `notebooks/04_error_analysis.ipynb`, `app/` |
 
 ## Status
 - **Phase 1 (topic settled): done.** Problem, metric, hypotheses, roles, repository.
@@ -48,6 +48,7 @@ python -m src.baselines --author <name>       # both baselines on validation (~8
 python -m experiments.sanity_bf16_freeze      # bf16 freeze sanity check (~1 min on CPU)
 python -m src.train --config model_a.yaml --author <name>               # one training run -> experiments/log.csv
 python -m src.compare_runs --a <run_id> --b <run_id> --name <ablation>   # per-class recall + overfitting gap of two runs
+python -m src.error_analysis --runs <run_id>  # confusion matrix, ROC, worst predictions, Grad-CAM -> experiments/figures/<run_id>/
 ```
 Each run appends a row to `experiments/log.csv`, saves curves to `experiments/curves/` and writes `experiments/runs/<run_id>/`. Evaluation on the test set and the demo come in Phase 4.
 
