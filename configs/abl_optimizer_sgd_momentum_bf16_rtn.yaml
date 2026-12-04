@@ -1,0 +1,5 @@
+# #24 optimizer study (H3): SGD with momentum 0.9 and bf16 weight storage (round to nearest).
+# Its fp32 partner is abl_optimizer_sgd_momentum.yaml.
+inherit: abl_optimizer_sgd_momentum.yaml
+precision:
+  mode: bf16_rtn

@@ -1,0 +1,4 @@
+# #24 optimizer study (H3): plain SGD, fp32. Everything else = base.yaml (Adam, fp32)
+inherit: base.yaml
+train:
+  optimizer: sgd
