@@ -446,6 +446,7 @@ def make_dataset(images, labels, *, training: bool, image_size: int | None = Non
             tf.TensorSpec((), tf.string), tf.TensorSpec((), tf.int32)))
         ds = ds.map(lambda b, y: (decode_image(b), y), num_parallel_calls=tf.data.AUTOTUNE)
         ds = ds.cache(cache)
+        _warm_cache(ds, cache)
         if shuffle:
             ds = ds.shuffle(shuffle_buffer, seed=seed, reshuffle_each_iteration=True)
         ds = ds.map(lambda x, y: (preprocess(x, size), y), num_parallel_calls=tf.data.AUTOTUNE)
@@ -474,6 +475,22 @@ def make_dataset(images, labels, *, training: bool, image_size: int | None = Non
         augment = build_augmentation(augmentation)
         ds = ds.map(lambda x, y: (augment(x, training=True), y), num_parallel_calls=tf.data.AUTOTUNE)
     return ds.prefetch(tf.data.AUTOTUNE)
+
+
+def _warm_cache(ds, cache: str) -> None:
+    """Fill a tf.data cache file with one full pass, unless it is already complete.
+
+    TensorFlow only keeps a cache file once an iterator has read the dataset
+    to its very end. Keras ``fit`` stops after the known number of steps and
+    never asks for the end-of-data signal, so a cache filled during training
+    is discarded every epoch ("did not fully read the dataset being cached")
+    and every image is decoded again. Reading the whole split once here, before
+    training, writes the file for good; later epochs and later runs read it.
+    """
+    if os.path.exists(cache + ".index"):
+        return  # complete cache from an earlier pass or run
+    for _ in ds.batch(256):
+        pass
 
 
 def _cache_path(variant: str, split: str, seed: int) -> str:

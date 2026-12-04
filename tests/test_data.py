@@ -297,3 +297,37 @@ def test_cached_training_pipeline_reshuffles_each_epoch(tmp_path):
     first = next(iter(ds))[1].numpy()
     second = next(iter(ds))[1].numpy()
     assert sorted(first) == list(range(64)) and not np.array_equal(first, second)
+
+
+def test_cache_is_complete_after_building(tmp_path):
+    """The cache file is written in full before training starts, so Keras's
+    exact-step epochs (which never read the end of the data) cannot discard it."""
+    import io
+
+    from PIL import Image
+
+    rng = np.random.default_rng(3)
+    blobs = []
+    for _ in range(12):
+        buf = io.BytesIO()
+        Image.fromarray(rng.integers(0, 256, (20, 20, 3), dtype=np.uint8)).save(buf, "PNG")
+        blobs.append(buf.getvalue())
+    calls = []
+
+    def fetch(i):
+        calls.append(i)
+        return blobs[i]
+
+    prefix = str(tmp_path / "cache" / "train")
+    ds = make_dataset(fetch, np.arange(12) % 3, training=True, image_size=16, batch_size=4,
+                      cache=prefix, shuffle_buffer=8)
+    assert os.path.exists(prefix + ".index")
+    assert sorted(calls) == list(range(12))  # one decode pass while building
+    for _ in range(2):  # two "epochs" of exactly 3 batches, as Keras reads them
+        for _ in ds.take(3):
+            pass
+    assert sorted(calls) == list(range(12))  # no image fetched again
+    calls.clear()
+    make_dataset(fetch, np.arange(12) % 3, training=True, image_size=16, batch_size=4,
+                 cache=prefix, shuffle_buffer=8)
+    assert calls == []  # a second run reuses the complete cache
