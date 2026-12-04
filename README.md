@@ -36,7 +36,7 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 ## Status
 - **Phase 1 (topic settled): done.** Problem, metric, hypotheses, roles, repository.
 - **Phase 2 (baselines ready): done.** Real-data EDA (`notebooks/01_eda.ipynb`), leaf-grouped leak-free splits (`data/splits/`), both baselines measured, Colab timing (160 px), experiment logger.
-- **Phase 3 (models training): in progress.** `src/train.py` and Models A, B, C are merged; Model A beats both baselines (below); ablations are running.
+- **Phase 3 (models training): in progress.** Models A, B, C trained and beat both baselines; H1 and H2 supported, H4 not at this setting (below). Remaining: data, lr/batch and optimizer studies, error analysis.
 
 ## Setup and commands
 ```bash
@@ -78,11 +78,27 @@ Every model is reported as an improvement over these numbers. Produced by `pytho
 | Logistic regression (balanced) | 32 x 32 x 3 pixels, standardised on train | **0.617** | 69.0% |
 
 ## Results
-Phase 3, validation split (the test set stays untouched until Phase 4).
+Phase 3, validation split (8,659 images). The test set and PlantDoc stay untouched until Phase 4. One seed (42), 160 px; the Phase 3 comparison runs are capped at 8 epochs. Full write-up: `report/phase3_model_results.md`; every run is a row in `experiments/log.csv`.
 
-| Model | Run | Val macro-F1 | Val accuracy | Val ROC-AUC | Epochs (best) | Params |
-|---|---|---|---|---|---|---|
-| Logistic regression (baseline) | `20261126-1320-…` | 0.617 | 69.0% | 0.967 | – | 116,774 |
-| **Model A**, CNN from scratch, Adam 1e-3, fp32 | `20261204-1605-modelA-ref-s42` | **0.833** | **85.6%** | 0.996 | 10 (5) | 400,102 |
+### Models vs baselines
+| Model | Val macro-F1 | Val accuracy | Trainable params |
+|---|---|---|---|
+| Majority class | 0.005 | 10.5% | 0 |
+| Logistic regression (32 x 32 pixels) | 0.617 | 69.0% | 116,774 |
+| Model A: CNN from scratch, Adam 1e-3 (10 epochs, best 5) | 0.833 | 85.6% | 399,142 |
+| Model B: ResNet-50 frozen + new head, Adam 1e-3 | 0.942 | 95.3% | 77,862 |
+| **Model C: B + conv5 fine-tuned, Adam 1e-5** | **0.957** | **96.7%** | 15.0M |
+| Model C with conv4 + conv5 unfrozen (#18) | 0.972 | – | 22.1M |
 
-Model A beats the logistic regression on 34 of 38 classes. Its weakest classes are Corn Northern Leaf Blight (recall 0.44), Tomato Late blight (0.45) and Tomato Spider mites (0.53). Validation loss swings widely between epochs (0.49 at epoch 5, 2.68 at epoch 8) while training loss falls steadily, so the best epoch is partly luck at lr 1e-3; the learning-rate study (#23) and a learning-rate schedule are the follow-ups. Final results (3 seeds, test set, PlantDoc) are added in Phase 4.
+### bf16 weight storage (H1, H2)
+| Model | fp32 | mixed (bf16 compute) | bf16, round to nearest | bf16, stochastic rounding |
+|---|---|---|---|---|
+| C (fine-tune, lr 1e-5): val macro-F1 | 0.957 | 0.955 | **0.835** | 0.959 |
+| C: share of updates lost (backbone) | 0% | 0% | **96.9%** | 92.9% (kept in expectation) |
+| A (scratch, lr 1e-3): val macro-F1 | 0.811 | 0.743 | 0.756 | 0.807 |
+| A: share of updates lost (backbone) | 0% | 0% | 50.9% | 47.1% (kept in expectation) |
+
+- **H1 supported:** fine-tuning freezes in pure bf16 (C keeps 7.6% of its intended change and falls below the frozen Model B); training from scratch keeps 80% and drops much less.
+- **H2 supported:** stochastic rounding restores fp32 quality at the same 16-bit storage.
+- **H4 not supported at this setting:** weight decay 1e-4 at lr 1e-5 is far below half a bf16 step, so neither placement changes anything (0.835 / 0.837 / 0.839).
+- **H3 (optimizer) and the data, learning-rate and batch-size studies:** see below.
