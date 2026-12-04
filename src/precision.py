@@ -48,13 +48,27 @@ _LOW_16_BITS_MASK = tf.constant(-65536, dtype=tf.int32)  # 0xFFFF0000
 def round_to_bf16(x: tf.Tensor) -> tf.Tensor:
     """Round a float32 tensor to the nearest bfloat16 value (ties to even).
 
+    Done on the raw bits, not with ``tf.cast(tf.cast(x, tf.bfloat16), tf.float32)``.
+    On GPU, Keras compiles the train step with XLA, and XLA's simplifier
+    removes an f32 -> bf16 -> f32 cast pair as if it were a no-op, so the
+    rounding silently disappeared (freeze_rate stayed exactly 0 in bf16_rtn
+    on a Colab L4). Integer ops cannot be simplified away. For finite values
+    the result is bit-identical to the cast pair (tested).
+
+    Round to nearest even on the bits: add 0x7FFF plus the lowest kept bit
+    (bit 16), then zero the low 16 bits. A carry into the exponent is the
+    correct round-up to the next binade.
+
     Args:
         x: float32 tensor.
 
     Returns:
         float32 tensor whose values are exactly representable in bfloat16.
     """
-    return tf.cast(tf.cast(x, tf.bfloat16), tf.float32)
+    bits = tf.bitcast(x, tf.int32)
+    lowest_kept_bit = tf.bitwise.bitwise_and(tf.bitwise.right_shift(bits, 16), 1)
+    rounded = tf.bitwise.bitwise_and(bits + 0x7FFF + lowest_kept_bit, _LOW_16_BITS_MASK)
+    return tf.bitcast(rounded, tf.float32)
 
 
 def stochastic_round_to_bf16(x: tf.Tensor, seed: tf.Tensor) -> tf.Tensor:
