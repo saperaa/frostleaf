@@ -1,0 +1,8 @@
+# Model B: frozen ResNet-50 + new head (#17 reference run). Everything else = base.yaml
+# Only the head trains, from random weights, so it uses the larger learning rate
+# of a fresh layer (as Model A does); this is part of the model, not an ablation.
+inherit: base.yaml
+model:
+  name: model_b_frozen
+train:
+  lr: 1.0e-3

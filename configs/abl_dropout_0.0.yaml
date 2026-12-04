@@ -1,0 +1,5 @@
+# Ablation (#18): no dropout before the classifier. Everything else = base.yaml
+# The 0.3 side is base.yaml itself, i.e. the #17 Model C run.
+inherit: base.yaml
+model:
+  dropout: 0.0
