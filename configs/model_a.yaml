@@ -1,0 +1,7 @@
+# Model A: custom CNN trained from scratch (#16). Everything else = base.yaml
+# The larger learning rate is part of the model, not an ablation (spec 3.4).
+inherit: base.yaml
+model:
+  name: model_a_scratch
+train:
+  lr: 1.0e-3
