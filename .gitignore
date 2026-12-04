@@ -4,6 +4,7 @@ data/processed/
 data/cache/
 models/*.keras
 models/*.pkl
+models/*.h5
 !models/.gitkeep
 __pycache__/
 *.pyc

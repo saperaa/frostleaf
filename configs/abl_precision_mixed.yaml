@@ -1,0 +1,6 @@
+# Ablation (#19): Keras mixed_bfloat16 policy, bf16 compute with fp32 master
+# weights. The "mixed" control of H1/H2: it should NOT freeze, unlike bf16_rtn.
+# Everything else = base.yaml (fp32 side = base.yaml, the #17 Model C run).
+inherit: base.yaml
+precision:
+  mode: mixed
