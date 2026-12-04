@@ -82,7 +82,11 @@ def rebuild_model(cfg: dict, num_classes: int, weights_path: str, builder=None):
     apply_precision_policy(cfg["precision"]["mode"])
     try:
         builder = builder or model_builders()[cfg["model"]["name"]]
-        model = builder(config_for_model(cfg), num_classes)
+        build_cfg = config_for_model(cfg)
+        # The run's own weights are loaded next, so Model C's starting point
+        # (model.init_from, Model B's weights) is not needed and may not exist here.
+        build_cfg["model"].pop("init_from", None)
+        model = builder(build_cfg, num_classes)
         model.load_weights(weights_path)
     finally:
         apply_precision_policy("fp32")

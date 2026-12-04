@@ -263,3 +263,26 @@ def test_compare_background_and_run_listing(trained_run, tmp_path):
     assert list(table["model"]) == ["model_a_scratch", "model_c_finetune"]
     md = open(tmp_path / "background_attention_by_model.md", encoding="utf-8").read()
     assert "Model A" in md and "Model C" in md
+
+
+def test_rebuild_ignores_init_from(tmp_path):
+    """A Model C run trained from Model B's weights rebuilds without that file."""
+    import keras
+    from src.config import load_config
+    from src.error_analysis import rebuild_model
+    from src.precision import PrecisionModel
+
+    def tiny(cfg, num_classes):
+        assert "init_from" not in cfg["model"]
+        inputs = keras.Input((8, 8, 3))
+        x = keras.layers.GlobalAveragePooling2D()(inputs)
+        outputs = keras.layers.Dense(num_classes, activation="softmax")(x)
+        return PrecisionModel(inputs, outputs, precision=cfg["precision"]["mode"])
+
+    cfg = load_config("base.yaml")
+    cfg["model"]["init_from"] = "experiments/runs/missing/model.weights.h5"
+    weights = str(tmp_path / "model.weights.h5")
+    tiny({"model": {}, "precision": {"mode": "fp32"}}, 3).save_weights(weights)
+    model = rebuild_model(cfg, 3, weights, builder=tiny)
+    assert model.count_params() == 12
+    assert cfg["model"]["init_from"]  # the caller's config is not changed
