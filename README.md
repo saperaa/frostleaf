@@ -36,7 +36,7 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 ## Status
 - **Phase 1 (topic settled): done.** Problem, metric, hypotheses, roles, repository.
 - **Phase 2 (baselines ready): done.** Real-data EDA (`notebooks/01_eda.ipynb`), leaf-grouped leak-free splits (`data/splits/`), both baselines measured, Colab timing (160 px), experiment logger.
-- **Phase 3 (models training): in progress.** `src/train.py` and Models A, B, C are merged; Model A beats both baselines (below); ablations are running.
+- **Phase 3 (models training): in progress.** `src/train.py`, Models A–C, and ablations #17–#20 are merged (all three models beat both baselines; H1 & H2 supported); remaining ablations (#21–#24) and error analysis (#25) are ready to run.
 
 ## Setup and commands
 ```bash
@@ -78,11 +78,17 @@ Every model is reported as an improvement over these numbers. Produced by `pytho
 | Logistic regression (balanced) | 32 x 32 x 3 pixels, standardised on train | **0.617** | 69.0% |
 
 ## Results
-Phase 3, validation split (the test set stays untouched until Phase 4).
+Phase 3, validation split (the test set and PlantDoc stay untouched until Phase 4). Full tables and ablation write-up: `report/phase3_model_results.md`.
 
-| Model | Run | Val macro-F1 | Val accuracy | Val ROC-AUC | Epochs (best) | Params |
-|---|---|---|---|---|---|---|
-| Logistic regression (baseline) | `20261126-1320-…` | 0.617 | 69.0% | 0.967 | – | 116,774 |
-| **Model A**, CNN from scratch, Adam 1e-3, fp32 | `20261204-1605-modelA-ref-s42` | **0.833** | **85.6%** | 0.996 | 10 (5) | 400,102 |
+| Model | Run | Val macro-F1 | Val accuracy | Epochs (best) | Freeze rate | Params |
+|---|---|---:|---:|---|---:|---:|
+| Logistic regression (baseline) | `20261126-1320-…` | 0.617 | 69.0% | – | – | 116,774 |
+| Model A, CNN from scratch, Adam 1e-3, fp32 (up to 30 ep) | `20261204-1605-modelA-ref-s42` | 0.833 | 85.6% | 10 (5) | 0.0% | 400,102 |
+| Model A, CNN from scratch, Adam 1e-3, fp32 (8-ep budget) | `20261204-1537-modelA-ref-s42` | 0.811 | 84.3% | 8 (5) | 0.0% | 400,102 |
+| Model B, ResNet-50 frozen + head, Adam 1e-3, fp32 | `20261204-1645-modelB-ref-s42` | 0.942 | 95.3% | 8 (8) | 0.0% | 23,665,574 |
+| Model C, conv5 fine-tuned, Adam 1e-5, fp32 (ref) | `20261204-1640-modelC-ref-s42` | 0.957 | 96.7% | 8 (8) | 0.0% | 23,665,574 |
+| Model C, conv5 fine-tuned, `bf16_rtn` (H1) | `20261204-1653-modelC-precision_bf16_rtn-s42` | 0.835 | 86.6% | 8 (8) | **96.9%** | 23,665,574 |
+| Model C, conv5 fine-tuned, `bf16_sr` (H2) | `20261204-1700-modelC-precision_bf16_sr-s42` | 0.959 | 96.9% | 8 (5) | 92.9% | 23,665,574 |
+| **Model C, conv4 + conv5 fine-tuned, fp32 (#18)** | `20261204-1616-modelC-unfreeze_2blocks-s42` | **0.972** | **98.0%** | 8 (8) | 0.0% | 23,665,574 |
 
-Model A beats the logistic regression on 34 of 38 classes. Its weakest classes are Corn Northern Leaf Blight (recall 0.44), Tomato Late blight (0.45) and Tomato Spider mites (0.53). Validation loss swings widely between epochs (0.49 at epoch 5, 2.68 at epoch 8) while training loss falls steadily, so the best epoch is partly luck at lr 1e-3; the learning-rate study (#23) and a learning-rate schedule are the follow-ups. Final results (3 seeds, test set, PlantDoc) are added in Phase 4.
+All three neural models beat the 0.617 baseline (Model A beats it on 34 of 38 classes). In pure-bf16 storage (`bf16_rtn`), Model C loses 96.9% of updates (update ratio 0.076) and drops to 0.835, while stochastic rounding (`bf16_sr`) restores fp32 quality (0.959, update ratio 1.000). Remaining Phase 3 ablations (#21–#24) and error analysis (#25) are next; final 3-seed, test-set and PlantDoc results are added in Phase 4.

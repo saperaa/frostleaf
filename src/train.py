@@ -195,6 +195,7 @@ def run(
     builder: Callable | None = None,
     train_fraction: float | None = None,
     val_limit: int | None = None,
+    epochs_cap: int | None = None,
     log_csv: str | None = LOG_CSV,
     curves_dir: str = CURVES_DIR,
     runs_dir: str = RUNS_DIR,
@@ -213,6 +214,8 @@ def run(
             from ``model.name`` when None.
         train_fraction: overrides ``data.train_fraction_used`` (smoke runs).
         val_limit: score only the first N validation images (smoke runs).
+        epochs_cap: the ``--epochs`` override, if any; recorded in the log
+            notes so a capped run is not mistaken for a full-budget one.
         log_csv: experiment log to append to; None skips logging (no row,
             curves are still saved).
         curves_dir, runs_dir: output folders.
@@ -317,6 +320,8 @@ def run(
     }
     row.update(history_to_row(history))
     notes = [row.get("notes", "")]
+    if epochs_cap is not None:
+        notes.append(f"epochs capped at {epochs_cap}")
     if fraction < 1.0:
         notes.append(f"train fraction {fraction}")
     if val_limit is not None:
@@ -388,7 +393,7 @@ def main() -> None:
         cfg["train"]["epochs"] = args.epochs
     run(cfg, author=args.author, config_file=args.config,
         train_fraction=args.train_fraction, val_limit=args.val_limit,
-        log_csv=None if args.no_log else LOG_CSV)
+        epochs_cap=args.epochs, log_csv=None if args.no_log else LOG_CSV)
 
 
 if __name__ == "__main__":
