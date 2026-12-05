@@ -167,6 +167,11 @@ def test_smoke_options_are_noted_in_the_row(tmp_path):
         assert json.load(f)["n_samples"] == 10
 
 
+def test_epochs_cap_is_noted_in_the_row(tmp_path):
+    _run(tmp_path, _cfg(mode="fp32"), epochs_cap=2)
+    assert "epochs capped at 2" in _rows(tmp_path / "log.csv")[0]["notes"]
+
+
 def test_no_log_writes_no_row(tmp_path):
     out = run(_cfg(mode="fp32"), author="test", config_file="base.yaml", data=_data(),
               builder=_tiny_builder, log_csv=None, curves_dir=str(tmp_path / "c"),

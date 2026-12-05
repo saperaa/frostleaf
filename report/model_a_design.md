@@ -143,7 +143,7 @@ by roughly the learning rate per step:
   vanish.
 
 This is why Model A is the "low-freeze" control in H1. When training,
-construct it with `variable_groups={"features": [conv/BN layers], "head":
+construct it with `variable_groups={"backbone": [conv/BN layers], "head":
 [classifier]}` so that the per-group `freeze_rate_*` metrics show which part
 of the network freezes first.
 

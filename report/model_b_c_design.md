@@ -18,7 +18,7 @@ and there are 38 classes.
 image 160x160x3 in [0, 1]
   -> ResNetPreprocess: x255, RGB->BGR, minus ImageNet mean    (0 params, float32)
   -> ResNet-50 base, include_top=False, called with training=False
-       conv1 (7x7/2) + max-pool                    ->  40x40x64
+       conv1 (7x7/2 -> 80x80x64) + max-pool (3x3/2) ->  40x40x64
        conv2: 3 bottleneck blocks                 ->  40x40x256
        conv3: 4 bottleneck blocks                 ->  20x20x512
        conv4: 6 bottleneck blocks                 ->  10x10x1024

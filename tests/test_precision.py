@@ -263,3 +263,35 @@ def test_rtn_still_rounds_under_xla():
     compiled = tf.function(lambda v: round_to_bf16(v - 1e-5), jit_compile=True)
     np.testing.assert_array_equal(compiled(w).numpy(), w.numpy())
     assert _is_bf16_representable(compiled(tf.random.normal([1000], seed=4)).numpy())
+
+
+def test_manual_gradient_tape_step_decreases_loss():
+    """Spec 3.4: one manual tf.GradientTape step (forward, loss, grads, update) lowers loss."""
+    import keras
+
+    from src.config import load_config
+    from src.models import build_model_a_scratch
+
+    keras.utils.set_random_seed(42)
+    cfg = load_config("model_a.yaml")
+    cfg["data"]["image_size"] = 32
+    cfg["model"]["dropout"] = 0.0  # deterministic forward pass to compare loss cleanly
+    model = build_model_a_scratch(cfg, num_classes=4)
+    loss_fn = keras.losses.SparseCategoricalCrossentropy()
+    optimizer = keras.optimizers.Adam(learning_rate=1e-2)
+
+    rng = np.random.default_rng(42)
+    x = tf.constant(rng.uniform(0.0, 1.0, size=(8, 32, 32, 3)).astype("float32"))
+    y = tf.constant(np.arange(8, dtype="int32") % 4)
+
+    # Manual training step: forward pass -> loss -> gradients -> parameter update
+    with tf.GradientTape() as tape:
+        probs_before = model(x, training=True)
+        loss_before = loss_fn(y, probs_before)
+    grads = tape.gradient(loss_before, model.trainable_variables)
+    assert all(g is not None for g in grads)
+    optimizer.apply_gradients(zip(grads, model.trainable_variables))
+
+    probs_after = model(x, training=True)
+    loss_after = loss_fn(y, probs_after)
+    assert float(loss_after) < float(loss_before)
