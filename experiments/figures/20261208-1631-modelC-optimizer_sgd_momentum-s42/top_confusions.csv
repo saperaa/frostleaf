@@ -1,16 +1,3 @@
-true,predicted,count,share_of_true,same_crop
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato___Spider_mites Two-spotted_spider_mite,44,0.0517,True
-Tomato___Septoria_leaf_spot,Tomato___Target_Spot,41,0.1429,True
-Tomato___Spider_mites Two-spotted_spider_mite,Tomato___healthy,40,0.1471,True
-Tomato___Spider_mites Two-spotted_spider_mite,Tomato___Target_Spot,38,0.1397,True
-Tomato___Target_Spot,Tomato___healthy,37,0.1659,True
-Tomato___Bacterial_spot,Tomato___Septoria_leaf_spot,32,0.0941,True
-Tomato___Late_blight,Potato___Late_blight,29,0.0951,False
-Tomato___Early_blight,Tomato___Target_Spot,24,0.15,True
-Corn_(maize)___Northern_Leaf_Blight,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,21,0.1438,True
-Tomato___Early_blight,Tomato___Late_blight,21,0.1312,True
-Tomato___Bacterial_spot,Tomato___Target_Spot,20,0.0588,True
-Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,Corn_(maize)___Northern_Leaf_Blight,17,0.2208,True
-Peach___Bacterial_spot,Peach___healthy,16,0.0455,True
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato___Bacterial_spot,16,0.0188,True
-Grape___Black_rot,Grape___Esca_(Black_Measles),15,0.075,True
+version https://git-lfs.github.com/spec/v1
+oid sha256:ffa27c465259e708b8a2a5d27372a077c24e6743d58a535cb3fbd5c35f16c23c
+size 1118

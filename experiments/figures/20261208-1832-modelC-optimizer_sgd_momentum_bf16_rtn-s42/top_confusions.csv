@@ -1,16 +1,3 @@
-true,predicted,count,share_of_true,same_crop
-Soybean___healthy,"Pepper,_bell___healthy",373,0.4527,False
-Orange___Haunglongbing_(Citrus_greening),Tomato___Spider_mites Two-spotted_spider_mite,264,0.2914,False
-Orange___Haunglongbing_(Citrus_greening),Tomato___Bacterial_spot,186,0.2053,False
-Orange___Haunglongbing_(Citrus_greening),Potato___healthy,176,0.1943,False
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,145,0.1704,False
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Apple___Cedar_apple_rust,121,0.1422,False
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Peach___Bacterial_spot,121,0.1422,False
-Tomato___Bacterial_spot,Apple___Cedar_apple_rust,119,0.35,False
-Tomato___Bacterial_spot,Peach___Bacterial_spot,114,0.3353,False
-Tomato___Spider_mites Two-spotted_spider_mite,"Pepper,_bell___healthy",106,0.3897,False
-Blueberry___healthy,"Pepper,_bell___healthy",105,0.4487,False
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Peach___healthy,102,0.1199,False
-Apple___healthy,Grape___healthy,87,0.3199,False
-Soybean___healthy,Potato___Late_blight,86,0.1044,False
-Corn_(maize)___Northern_Leaf_Blight,Grape___Esca_(Black_Measles),81,0.5548,False
+version https://git-lfs.github.com/spec/v1
+oid sha256:a700093c73f5bcf5570f0030d93cd85fa1a0aaa6e16a42138d25e57f026db9f2
+size 1167

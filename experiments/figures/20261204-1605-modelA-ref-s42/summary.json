@@ -1,0 +1,40 @@
+{
+  "run_id": "20261204-1605-modelA-ref-s42",
+  "model": "model_a_scratch",
+  "precision": "fp32",
+  "n_val": 8659,
+  "val_macro_f1": 0.8333,
+  "val_accuracy": 0.8555,
+  "roc_auc_macro": 0.9958,
+  "n_errors": 1251,
+  "same_crop_error_share": 0.5827,
+  "gradcam_layer": "block4_pool",
+  "background_ratio_mean": 0.8223,
+  "background_share_mean": 0.415,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 0.9744,
+  "corn_rust_background_ratio_mean": 1.9793,
+  "lowest_recall": [
+    [
+      "Corn_(maize)___Northern_Leaf_Blight",
+      0.4384
+    ],
+    [
+      "Tomato___Late_blight",
+      0.4492
+    ],
+    [
+      "Tomato___Spider_mites Two-spotted_spider_mite",
+      0.5294
+    ],
+    [
+      "Potato___Late_blight",
+      0.55
+    ],
+    [
+      "Tomato___Target_Spot",
+      0.6009
+    ]
+  ]
+}

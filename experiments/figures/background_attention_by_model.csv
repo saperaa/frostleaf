@@ -1,3 +1,3 @@
-run_id,model,precision,val_macro_f1,background_ratio_mean,background_share_mean,corn_rust_recall,corn_rust_background_ratio_mean
-20261204-1645-modelB-ref-s42,model_b_frozen,fp32,0.9426,0.7542,0.3818,1.0,1.237
-20261204-1640-modelC-ref-s42,model_c_finetune,fp32,0.9574,0.8922,0.4272,0.9949,1.4476
+version https://git-lfs.github.com/spec/v1
+oid sha256:04eaa5441e326abeff49ef9228c5616e33f0051a6158b2cc3f7136534f17777a
+size 379
