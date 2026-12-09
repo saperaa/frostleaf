@@ -1,0 +1,21 @@
+index,true,true_name,predicted,predicted_name,confidence,true_prob
+7440,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.5893,0.0745
+2888,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.5884,0.0194
+3110,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.5248,0.0549
+2162,10,Corn_(maize)___healthy,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.48,0.1714
+8239,9,Corn_(maize)___Northern_Leaf_Blight,17,Peach___healthy,0.4779,0.037
+7948,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.4753,0.0948
+1994,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.4696,0.0878
+2650,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.4681,0.0887
+816,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.4301,0.0819
+6315,9,Corn_(maize)___Northern_Leaf_Blight,17,Peach___healthy,0.4215,0.0619
+4860,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.4158,0.1881
+3481,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.4099,0.1079
+937,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.4025,0.119
+2091,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.3882,0.3006
+7508,9,Corn_(maize)___Northern_Leaf_Blight,8,Corn_(maize)___Common_rust_,0.3774,0.1498
+2410,10,Corn_(maize)___healthy,9,Corn_(maize)___Northern_Leaf_Blight,0.3769,0.1546
+7325,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.3655,0.1321
+144,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.3641,0.1962
+1446,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.3637,0.0336
+7070,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.3534,0.2063

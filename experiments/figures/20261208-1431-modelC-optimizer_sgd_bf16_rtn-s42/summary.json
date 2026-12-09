@@ -1,0 +1,40 @@
+{
+  "run_id": "20261208-1431-modelC-optimizer_sgd_bf16_rtn-s42",
+  "model": "model_c_finetune",
+  "precision": "bf16_rtn",
+  "n_val": 8659,
+  "val_macro_f1": 0.0165,
+  "val_accuracy": 0.0281,
+  "roc_auc_macro": 0.5183,
+  "n_errors": 8416,
+  "same_crop_error_share": 0.1046,
+  "gradcam_layer": "resnet50",
+  "background_ratio_mean": 0.7884,
+  "background_share_mean": 0.4065,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 0.0,
+  "corn_rust_background_ratio_mean": 0.7721,
+  "lowest_recall": [
+    [
+      "Apple___Apple_scab",
+      0.0
+    ],
+    [
+      "Apple___Black_rot",
+      0.0
+    ],
+    [
+      "Apple___healthy",
+      0.0
+    ],
+    [
+      "Blueberry___healthy",
+      0.0
+    ],
+    [
+      "Cherry_(including_sour)___Powdery_mildew",
+      0.0
+    ]
+  ]
+}

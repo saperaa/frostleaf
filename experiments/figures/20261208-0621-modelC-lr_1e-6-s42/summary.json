@@ -1,0 +1,40 @@
+{
+  "run_id": "20261208-0621-modelC-lr_1e-6-s42",
+  "model": "model_c_finetune",
+  "precision": "fp32",
+  "n_val": 8659,
+  "val_macro_f1": 0.8772,
+  "val_accuracy": 0.8988,
+  "roc_auc_macro": 0.9975,
+  "n_errors": 876,
+  "same_crop_error_share": 0.6815,
+  "gradcam_layer": "resnet50",
+  "background_ratio_mean": 0.735,
+  "background_share_mean": 0.3812,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 0.9795,
+  "corn_rust_background_ratio_mean": 0.8074,
+  "lowest_recall": [
+    [
+      "Tomato___Early_blight",
+      0.5312
+    ],
+    [
+      "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+      0.7273
+    ],
+    [
+      "Tomato___Late_blight",
+      0.7311
+    ],
+    [
+      "Tomato___Target_Spot",
+      0.7444
+    ],
+    [
+      "Tomato___Septoria_leaf_spot",
+      0.7526
+    ]
+  ]
+}

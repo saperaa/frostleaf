@@ -1,0 +1,21 @@
+index,true,true_name,predicted,predicted_name,confidence,true_prob
+4637,29,Tomato___Early_blight,30,Tomato___Late_blight,0.9999,0.0
+7579,5,Cherry_(including_sour)___Powdery_mildew,3,Apple___healthy,0.9999,0.0001
+573,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.9998,0.0002
+4597,19,"Pepper,_bell___healthy",24,Soybean___healthy,0.9997,0.0001
+4872,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.9994,0.0006
+1099,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.9987,0.0013
+8612,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,33,Tomato___Spider_mites Two-spotted_spider_mite,0.9981,0.0015
+2416,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,30,Tomato___Late_blight,0.998,0.0001
+7882,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,33,Tomato___Spider_mites Two-spotted_spider_mite,0.9977,0.0005
+2365,21,Potato___Late_blight,30,Tomato___Late_blight,0.9976,0.0
+3121,5,Cherry_(including_sour)___Powdery_mildew,0,Apple___Apple_scab,0.9974,0.0
+7442,5,Cherry_(including_sour)___Powdery_mildew,0,Apple___Apple_scab,0.9967,0.0033
+7662,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.9961,0.0038
+1956,24,Soybean___healthy,22,Potato___healthy,0.996,0.0038
+8057,34,Tomato___Target_Spot,37,Tomato___healthy,0.996,0.0009
+7169,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,28,Tomato___Bacterial_spot,0.9954,0.0018
+2749,16,Peach___Bacterial_spot,17,Peach___healthy,0.9951,0.0049
+3128,19,"Pepper,_bell___healthy",18,"Pepper,_bell___Bacterial_spot",0.9942,0.0056
+7022,35,Tomato___Tomato_Yellow_Leaf_Curl_Virus,33,Tomato___Spider_mites Two-spotted_spider_mite,0.994,0.0006
+3774,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.9936,0.0064

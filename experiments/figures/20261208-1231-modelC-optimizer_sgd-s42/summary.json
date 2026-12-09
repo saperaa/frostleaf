@@ -1,0 +1,40 @@
+{
+  "run_id": "20261208-1231-modelC-optimizer_sgd-s42",
+  "model": "model_c_finetune",
+  "precision": "fp32",
+  "n_val": 8659,
+  "val_macro_f1": 0.2095,
+  "val_accuracy": 0.2426,
+  "roc_auc_macro": 0.8379,
+  "n_errors": 6558,
+  "same_crop_error_share": 0.2588,
+  "gradcam_layer": "resnet50",
+  "background_ratio_mean": 0.7309,
+  "background_share_mean": 0.3769,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 0.7385,
+  "corn_rust_background_ratio_mean": 0.6194,
+  "lowest_recall": [
+    [
+      "Apple___Apple_scab",
+      0.0
+    ],
+    [
+      "Potato___Late_blight",
+      0.0
+    ],
+    [
+      "Tomato___Bacterial_spot",
+      0.0029
+    ],
+    [
+      "Tomato___Target_Spot",
+      0.0045
+    ],
+    [
+      "Tomato___Late_blight",
+      0.0131
+    ]
+  ]
+}

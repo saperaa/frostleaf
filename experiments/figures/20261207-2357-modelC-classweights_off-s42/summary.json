@@ -1,0 +1,40 @@
+{
+  "run_id": "20261207-2357-modelC-classweights_off-s42",
+  "model": "model_c_finetune",
+  "precision": "fp32",
+  "n_val": 8659,
+  "val_macro_f1": 0.9634,
+  "val_accuracy": 0.9732,
+  "roc_auc_macro": 0.9997,
+  "n_errors": 232,
+  "same_crop_error_share": 0.7672,
+  "gradcam_layer": "resnet50",
+  "background_ratio_mean": 0.9792,
+  "background_share_mean": 0.502,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 1.0,
+  "corn_rust_background_ratio_mean": 1.4188,
+  "lowest_recall": [
+    [
+      "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+      0.7792
+    ],
+    [
+      "Tomato___Early_blight",
+      0.825
+    ],
+    [
+      "Potato___healthy",
+      0.8333
+    ],
+    [
+      "Tomato___Target_Spot",
+      0.8744
+    ],
+    [
+      "Apple___Apple_scab",
+      0.8889
+    ]
+  ]
+}

@@ -36,7 +36,7 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 ## Status
 - **Phase 1 (topic settled): done.** Problem, metric, hypotheses, roles, repository.
 - **Phase 2 (baselines ready): done.** Real-data EDA (`notebooks/01_eda.ipynb`), leaf-grouped leak-free splits (`data/splits/`), both baselines measured, Colab timing (160 px), experiment logger.
-- **Phase 3 (models training): in progress.** `src/train.py`, Models A–C, and ablations #17–#20 are merged (all three models beat both baselines; H1 & H2 supported); remaining ablations (#21–#24) and error analysis (#25) are ready to run.
+- **Phase 3 (models training): done.** `src/train.py`, Models A–C, all ablations (#17–#24) and validation error analysis (#25) are complete; all three neural models beat both baselines, H1 and H2 are supported, H3 is partly supported, and H4 shows no effect at `wd = 1e-4`.
 
 ## Setup and commands
 ```bash
@@ -91,4 +91,12 @@ Phase 3, validation split (the test set and PlantDoc stay untouched until Phase 
 | Model C, conv5 fine-tuned, `bf16_sr` (H2) | `20261204-1700-modelC-precision_bf16_sr-s42` | 0.959 | 96.9% | 8 (5) | 92.9% | 23,665,574 |
 | **Model C, conv4 + conv5 fine-tuned, fp32 (#18)** | `20261204-1616-modelC-unfreeze_2blocks-s42` | **0.972** | **98.0%** | 8 (8) | 0.0% | 23,665,574 |
 
-All three neural models beat the 0.617 baseline (Model A beats it on 34 of 38 classes). In pure-bf16 storage (`bf16_rtn`), Model C loses 96.9% of updates (update ratio 0.076) and drops to 0.835, while stochastic rounding (`bf16_sr`) restores fp32 quality (0.959, update ratio 1.000). Remaining Phase 3 ablations (#21–#24) and error analysis (#25) are next; final 3-seed, test-set and PlantDoc results are added in Phase 4.
+All three neural models beat the 0.617 baseline (Model A beats it on 34 of 38 classes). In pure-bf16 storage (`bf16_rtn`), Model C loses 96.9% of updates (update ratio 0.076) and drops to 0.835, while stochastic rounding (`bf16_sr`) restores fp32 quality (0.959, update ratio 1.000).
+
+Additional Phase 3 ablations (`report/phase3_remaining_results.md`):
+- **#21 Class weights:** turning class weights off raises overall macro-F1 slightly (`0.963` vs. `0.957`) but lowers mean recall on the 5 smallest classes (`0.935` vs. `0.947`); balanced weights kept.
+- **#22 Augmentation:** no augmentation reaches `0.971` at 8 epochs on lab photos, but `flip + rotate` nearly halves the train–val loss gap (`0.042` vs. `0.075`).
+- **#23 Learning rate & batch size:** `lr = 1e-4` beats `1e-5` and `1e-6` (`0.967` vs. `0.957` and `0.877`); at `lr = 1e-4`, batch `32` (`0.967`) beats batch `16` (`0.961`) and batch `64` (`0.956`).
+- **#24 Optimizer × precision (H3 partly supported):** Adam resists bf16 freezing (`96.9%` freeze, `0.835` macro-F1) far better than both SGD and SGD+momentum (`99.93%` freeze, collapsing to `0.017` and `0.023`), though SGD and SGD+momentum freeze identically and plain SGD barely trains at `lr = 1e-5` even in `fp32` (`0.210`).
+
+Final 3-seed, test-set and PlantDoc results are added in Phase 4.

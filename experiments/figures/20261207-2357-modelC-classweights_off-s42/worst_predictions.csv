@@ -1,0 +1,21 @@
+index,true,true_name,predicted,predicted_name,confidence,true_prob
+4316,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,1.0,0.0
+4009,30,Tomato___Late_blight,21,Potato___Late_blight,0.9999,0.0001
+1237,28,Tomato___Bacterial_spot,32,Tomato___Septoria_leaf_spot,0.9996,0.0002
+6811,2,Apple___Cedar_apple_rust,1,Apple___Black_rot,0.9993,0.0007
+2037,30,Tomato___Late_blight,21,Potato___Late_blight,0.9991,0.0006
+479,28,Tomato___Bacterial_spot,34,Tomato___Target_Spot,0.999,0.0008
+4872,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.9989,0.0011
+6226,0,Apple___Apple_scab,1,Apple___Black_rot,0.9987,0.0013
+7440,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.9978,0.0022
+573,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.9976,0.0023
+441,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.9973,0.0027
+542,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9971,0.0029
+2913,34,Tomato___Target_Spot,37,Tomato___healthy,0.997,0.003
+4393,18,"Pepper,_bell___Bacterial_spot",19,"Pepper,_bell___healthy",0.997,0.003
+5099,32,Tomato___Septoria_leaf_spot,20,Potato___Early_blight,0.9964,0.0031
+7762,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9962,0.0037
+7902,18,"Pepper,_bell___Bacterial_spot",19,"Pepper,_bell___healthy",0.9961,0.0034
+2348,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9961,0.0039
+4848,18,"Pepper,_bell___Bacterial_spot",19,"Pepper,_bell___healthy",0.9955,0.0042
+3849,34,Tomato___Target_Spot,33,Tomato___Spider_mites Two-spotted_spider_mite,0.9955,0.0045

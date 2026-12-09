@@ -1,0 +1,21 @@
+index,true,true_name,predicted,predicted_name,confidence,true_prob
+573,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.9971,0.0019
+4710,16,Peach___Bacterial_spot,0,Apple___Apple_scab,0.994,0.0015
+2141,21,Potato___Late_blight,20,Potato___Early_blight,0.9897,0.0092
+3385,29,Tomato___Early_blight,30,Tomato___Late_blight,0.9881,0.0009
+3857,34,Tomato___Target_Spot,37,Tomato___healthy,0.9835,0.0143
+7101,0,Apple___Apple_scab,20,Potato___Early_blight,0.9824,0.0063
+2498,21,Potato___Late_blight,30,Tomato___Late_blight,0.9806,0.0152
+2937,32,Tomato___Septoria_leaf_spot,20,Potato___Early_blight,0.9804,0.0021
+3923,32,Tomato___Septoria_leaf_spot,37,Tomato___healthy,0.9758,0.0005
+7076,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.9726,0.0242
+4872,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.97,0.0297
+5227,9,Corn_(maize)___Northern_Leaf_Blight,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,0.9675,0.0273
+1040,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.9671,0.0303
+6531,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.9667,0.0332
+3893,19,"Pepper,_bell___healthy",18,"Pepper,_bell___Bacterial_spot",0.9629,0.0245
+1716,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,9,Corn_(maize)___Northern_Leaf_Blight,0.9615,0.0383
+2134,29,Tomato___Early_blight,30,Tomato___Late_blight,0.9558,0.012
+5287,34,Tomato___Target_Spot,37,Tomato___healthy,0.9555,0.0357
+6226,0,Apple___Apple_scab,1,Apple___Black_rot,0.9552,0.0252
+4349,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9551,0.0122

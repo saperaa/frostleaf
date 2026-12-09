@@ -1,0 +1,40 @@
+{
+  "run_id": "20261208-0419-modelC-lr_1e-4-s42",
+  "model": "model_c_finetune",
+  "precision": "fp32",
+  "n_val": 8659,
+  "val_macro_f1": 0.9666,
+  "val_accuracy": 0.9767,
+  "roc_auc_macro": 0.9998,
+  "n_errors": 202,
+  "same_crop_error_share": 0.7921,
+  "gradcam_layer": "resnet50",
+  "background_ratio_mean": 1.0122,
+  "background_share_mean": 0.5077,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 1.0,
+  "corn_rust_background_ratio_mean": 0.8141,
+  "lowest_recall": [
+    [
+      "Apple___Cedar_apple_rust",
+      0.8409
+    ],
+    [
+      "Tomato___Target_Spot",
+      0.861
+    ],
+    [
+      "Apple___Apple_scab",
+      0.8889
+    ],
+    [
+      "Potato___healthy",
+      0.9167
+    ],
+    [
+      "Tomato___Early_blight",
+      0.9187
+    ]
+  ]
+}
