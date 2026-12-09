@@ -1,0 +1,16 @@
+true,predicted,count,share_of_true,same_crop
+Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato___Spider_mites Two-spotted_spider_mite,25,0.0294,True
+Corn_(maize)___Northern_Leaf_Blight,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,18,0.1233,True
+Tomato___Spider_mites Two-spotted_spider_mite,Tomato___Target_Spot,17,0.0625,True
+Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,Corn_(maize)___Northern_Leaf_Blight,16,0.2078,True
+Tomato___Late_blight,Tomato___Early_blight,16,0.0525,True
+Tomato___Target_Spot,Tomato___healthy,16,0.0717,True
+Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato___Bacterial_spot,12,0.0141,True
+Grape___Black_rot,Grape___Esca_(Black_Measles),11,0.055,True
+Tomato___Bacterial_spot,Tomato___Late_blight,9,0.0265,True
+Tomato___Leaf_Mold,Tomato___Spider_mites Two-spotted_spider_mite,9,0.0577,True
+Tomato___Septoria_leaf_spot,Tomato___Early_blight,9,0.0314,True
+Tomato___Target_Spot,Tomato___Spider_mites Two-spotted_spider_mite,9,0.0404,True
+"Pepper,_bell___healthy","Pepper,_bell___Bacterial_spot",7,0.0292,True
+"Pepper,_bell___healthy",Soybean___healthy,7,0.0292,False
+Potato___Late_blight,Tomato___Late_blight,7,0.0438,False

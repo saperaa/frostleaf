@@ -1,0 +1,40 @@
+{
+  "run_id": "20261208-0206-modelC-augmentation_none-s42",
+  "model": "model_c_finetune",
+  "precision": "fp32",
+  "n_val": 8659,
+  "val_macro_f1": 0.9709,
+  "val_accuracy": 0.9797,
+  "roc_auc_macro": 0.9996,
+  "n_errors": 176,
+  "same_crop_error_share": 0.8011,
+  "gradcam_layer": "resnet50",
+  "background_ratio_mean": 1.0123,
+  "background_share_mean": 0.5179,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 1.0,
+  "corn_rust_background_ratio_mean": 1.3368,
+  "lowest_recall": [
+    [
+      "Apple___Apple_scab",
+      0.8283
+    ],
+    [
+      "Potato___healthy",
+      0.875
+    ],
+    [
+      "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot",
+      0.8831
+    ],
+    [
+      "Corn_(maize)___Northern_Leaf_Blight",
+      0.8973
+    ],
+    [
+      "Pepper,_bell___Bacterial_spot",
+      0.9273
+    ]
+  ]
+}

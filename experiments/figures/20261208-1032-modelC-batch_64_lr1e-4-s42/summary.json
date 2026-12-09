@@ -1,0 +1,40 @@
+{
+  "run_id": "20261208-1032-modelC-batch_64_lr1e-4-s42",
+  "model": "model_c_finetune",
+  "precision": "fp32",
+  "n_val": 8659,
+  "val_macro_f1": 0.9555,
+  "val_accuracy": 0.9666,
+  "roc_auc_macro": 0.9998,
+  "n_errors": 289,
+  "same_crop_error_share": 0.6782,
+  "gradcam_layer": "resnet50",
+  "background_ratio_mean": 0.907,
+  "background_share_mean": 0.4535,
+  "background_area_mean": 0.5129,
+  "corn_rust_n": 195,
+  "corn_rust_recall": 1.0,
+  "corn_rust_background_ratio_mean": 1.1991,
+  "lowest_recall": [
+    [
+      "Corn_(maize)___Northern_Leaf_Blight",
+      0.7808
+    ],
+    [
+      "Apple___Apple_scab",
+      0.8283
+    ],
+    [
+      "Tomato___Spider_mites Two-spotted_spider_mite",
+      0.8676
+    ],
+    [
+      "Tomato___Late_blight",
+      0.8689
+    ],
+    [
+      "Potato___healthy",
+      0.875
+    ]
+  ]
+}

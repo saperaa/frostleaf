@@ -1,0 +1,16 @@
+true,predicted,count,share_of_true,same_crop
+Orange___Haunglongbing_(Citrus_greening),Tomato___Spider_mites Two-spotted_spider_mite,358,0.3951,False
+Soybean___healthy,"Pepper,_bell___healthy",334,0.4053,False
+Tomato___Tomato_Yellow_Leaf_Curl_Virus,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,239,0.2808,False
+Tomato___Bacterial_spot,Apple___Cedar_apple_rust,149,0.4382,False
+Orange___Haunglongbing_(Citrus_greening),Tomato___Bacterial_spot,147,0.1623,False
+Tomato___Tomato_Yellow_Leaf_Curl_Virus,Apple___Cedar_apple_rust,145,0.1704,False
+Soybean___healthy,Tomato___Spider_mites Two-spotted_spider_mite,114,0.1383,False
+Tomato___Late_blight,Tomato___Spider_mites Two-spotted_spider_mite,102,0.3344,True
+Tomato___Tomato_Yellow_Leaf_Curl_Virus,Peach___Bacterial_spot,99,0.1163,False
+Blueberry___healthy,Tomato___Spider_mites Two-spotted_spider_mite,98,0.4188,False
+Corn_(maize)___Northern_Leaf_Blight,Grape___Esca_(Black_Measles),96,0.6575,False
+Tomato___Septoria_leaf_spot,Apple___Cedar_apple_rust,93,0.324,False
+Orange___Haunglongbing_(Citrus_greening),Potato___healthy,89,0.0982,False
+Tomato___Bacterial_spot,Peach___Bacterial_spot,89,0.2618,False
+Corn_(maize)___Common_rust_,Grape___Esca_(Black_Measles),87,0.4462,False

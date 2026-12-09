@@ -1,0 +1,3 @@
+run_id,model,precision,val_macro_f1,background_ratio_mean,background_share_mean,corn_rust_recall,corn_rust_background_ratio_mean
+20261204-1645-modelB-ref-s42,model_b_frozen,fp32,0.9426,0.7542,0.3818,1.0,1.237
+20261204-1640-modelC-ref-s42,model_c_finetune,fp32,0.9574,0.8922,0.4272,0.9949,1.4476

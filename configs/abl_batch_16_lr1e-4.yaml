@@ -1,0 +1,4 @@
+# #23 batch 16 at the best lr of the lr study (1e-4)
+inherit: abl_lr_1e-4.yaml
+train:
+  batch_size: 16
