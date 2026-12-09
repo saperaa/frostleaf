@@ -1,0 +1,21 @@
+index,true,true_name,predicted,predicted_name,confidence,true_prob
+7574,37,Tomato___healthy,12,Grape___Esca_(Black_Measles),1.0,0.0
+2532,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9999,0.0
+653,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9999,0.0
+7762,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9999,0.0001
+2348,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9999,0.0
+4238,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9997,0.0002
+7002,30,Tomato___Late_blight,37,Tomato___healthy,0.9996,0.0
+7276,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9996,0.0
+5033,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9996,0.0002
+7076,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.9995,0.0001
+5300,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9994,0.0001
+4910,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.9994,0.0005
+992,34,Tomato___Target_Spot,37,Tomato___healthy,0.9992,0.0008
+1644,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.9992,0.0001
+1040,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.9992,0.0008
+1322,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.9991,0.0008
+678,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.999,0.0009
+6979,30,Tomato___Late_blight,37,Tomato___healthy,0.999,0.0001
+1821,33,Tomato___Spider_mites Two-spotted_spider_mite,37,Tomato___healthy,0.999,0.0002
+7989,11,Grape___Black_rot,12,Grape___Esca_(Black_Measles),0.9988,0.001
