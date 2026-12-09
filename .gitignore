@@ -14,3 +14,6 @@ __pycache__/
 
 # trained weights (large; kept on Drive, not in git)
 experiments/runs/*/model.weights.h5
+
+# analysis output tables: the numbers live in summary.md / the report, not as CSVs
+experiments/figures/**/*.csv
