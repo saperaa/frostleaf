@@ -1,16 +1,3 @@
-true,predicted,count,share_of_true,same_crop
-Tomato___Target_Spot,Tomato___healthy,20,0.0897,True
-Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,Corn_(maize)___Northern_Leaf_Blight,17,0.2208,True
-Tomato___Spider_mites Two-spotted_spider_mite,Tomato___healthy,14,0.0515,True
-"Pepper,_bell___Bacterial_spot","Pepper,_bell___healthy",12,0.0727,True
-Tomato___Early_blight,Tomato___Late_blight,12,0.075,True
-Tomato___Septoria_leaf_spot,Potato___Early_blight,8,0.0279,False
-Tomato___Early_blight,Tomato___Target_Spot,7,0.0438,True
-Tomato___Late_blight,Potato___Late_blight,7,0.023,False
-Tomato___Spider_mites Two-spotted_spider_mite,Tomato___Target_Spot,7,0.0257,True
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato___Bacterial_spot,7,0.0082,True
-Corn_(maize)___Northern_Leaf_Blight,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,6,0.0411,True
-Tomato___Bacterial_spot,Tomato___Target_Spot,5,0.0147,True
-Tomato___Leaf_Mold,Tomato___Late_blight,4,0.0256,True
-Tomato___Septoria_leaf_spot,Tomato___Early_blight,4,0.0139,True
-Apple___Apple_scab,Apple___Black_rot,3,0.0303,True
+version https://git-lfs.github.com/spec/v1
+oid sha256:102f138c475c6a51045dd04876185b4eb5c0c7089784d466c6a7ecff6c9ee57d
+size 1072

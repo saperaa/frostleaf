@@ -1,21 +1,3 @@
-index,true,true_name,predicted,predicted_name,confidence,true_prob
-8136,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.6923,0.0024
-5779,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.6808,0.0167
-1125,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.6269,0.0025
-7534,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.602,0.0141
-4185,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.6016,0.0055
-5924,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.5958,0.0065
-1518,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.5814,0.0014
-6144,8,Corn_(maize)___Common_rust_,12,Grape___Esca_(Black_Measles),0.5581,0.0052
-5753,17,Peach___healthy,22,Potato___healthy,0.5372,0.0111
-4635,10,Corn_(maize)___healthy,22,Potato___healthy,0.5222,0.0002
-4812,25,Squash___Powdery_mildew,12,Grape___Esca_(Black_Measles),0.5054,0.0025
-5524,8,Corn_(maize)___Common_rust_,12,Grape___Esca_(Black_Measles),0.5012,0.0113
-5308,20,Potato___Early_blight,22,Potato___healthy,0.5005,0.0236
-7708,9,Corn_(maize)___Northern_Leaf_Blight,12,Grape___Esca_(Black_Measles),0.4874,0.0028
-4469,9,Corn_(maize)___Northern_Leaf_Blight,19,"Pepper,_bell___healthy",0.4866,0.0034
-5238,21,Potato___Late_blight,11,Grape___Black_rot,0.4772,0.0026
-2650,7,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,12,Grape___Esca_(Black_Measles),0.463,0.0164
-2279,10,Corn_(maize)___healthy,22,Potato___healthy,0.4589,0.0069
-8005,8,Corn_(maize)___Common_rust_,22,Potato___healthy,0.4589,0.0044
-6574,9,Corn_(maize)___Northern_Leaf_Blight,22,Potato___healthy,0.4568,0.0044
+version https://git-lfs.github.com/spec/v1
+oid sha256:37d8da4121b2b85e041501205ed33ec46926ed0e17b7cbb5ca7843ecfc2075f8
+size 1668
