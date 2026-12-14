@@ -1,4 +1,4 @@
-"""Tests for src/data.py. They use tiny synthetic data, so no download is needed."""
+"""Tests for src/data.py. They use tiny synthetic data; the one test that reads the real PlantDoc folder skips without it."""
 
 import os
 
@@ -7,14 +7,19 @@ import pandas as pd
 import pytest
 
 from src.data import (
+    PLANTDOC_CLASS_MAP,
+    PLANTDOC_COUNTS,
+    PLANTDOC_DIR,
     SPLITS_DIR,
     build_augmentation,
     check_no_leakage,
     compute_class_weights,
+    count_plantdoc_images,
     list_plantdoc_examples,
     load_split_tables,
     make_dataset,
     make_splits,
+    plantvillage_class_names,
     preprocess,
 )
 
@@ -250,6 +255,84 @@ def test_plantdoc_crops_skip_boxes_drawn_on_a_rotated_image(tmp_path):
             CLASSES, mode="crops", plantdoc_dir=tmp_path / "plantdoc", boxes_dir=tmp_path / "boxes",
             class_map_path=tmp_path / "map.csv", exclude_path=tmp_path / "exclude.csv")
     assert "train/Corn rust leaf/c1.jpg" not in set(examples["rel_path"])
+
+
+def test_plantdoc_counts_per_class_at_each_step(tmp_path):
+    """Counts follow each cleaning step; a truncated JPEG and a .txt count as unreadable."""
+    _fake_plantdoc(tmp_path)
+    good = (tmp_path / "plantdoc" / "train" / "Corn rust leaf" / "c1.jpg").read_bytes()
+    (tmp_path / "plantdoc" / "test" / "Corn rust leaf").mkdir()
+    (tmp_path / "plantdoc" / "test" / "Corn rust leaf" / "cut.jpg").write_bytes(good[: len(good) // 2])
+    counts = count_plantdoc_images(CLASSES, plantdoc_dir=tmp_path / "plantdoc",
+                                   class_map_path=tmp_path / "map.csv",
+                                   exclude_path=tmp_path / "exclude.csv",
+                                   boxes_dir=tmp_path / "boxes").set_index("plantdoc_class")
+    cols = ["label_index", "in_folders", "excluded", "kept", "unreadable",
+            "usable_train", "usable_test", "usable", "crops", "crop_images"]
+    assert counts.loc["Apple leaf", cols].tolist() == [0, 4, 1, 3, 1, 1, 1, 2, 2, 1]
+    assert counts.loc["Corn rust leaf", cols].tolist() == [1, 2, 0, 2, 1, 1, 0, 1, 1, 1]
+    assert counts.loc["TOTAL", cols[1:]].tolist() == [6, 1, 5, 2, 2, 1, 3, 3, 2]
+    no_boxes = count_plantdoc_images(CLASSES, plantdoc_dir=tmp_path / "plantdoc",
+                                     class_map_path=tmp_path / "map.csv",
+                                     exclude_path=tmp_path / "exclude.csv", boxes_dir=None)
+    assert "crops" not in no_boxes.columns
+    # the listing used by the loader returns exactly the usable photos
+    examples, _ = list_plantdoc_examples(
+        CLASSES, mode="full", plantdoc_dir=tmp_path / "plantdoc", class_map_path=tmp_path / "map.csv",
+        exclude_path=tmp_path / "exclude.csv")
+    assert len(examples) == counts.loc["TOTAL", "usable"]
+
+
+def test_plantvillage_class_names_match_the_split_labels():
+    """38 classes, alphabetical (the Hugging Face ClassLabel order the models use)."""
+    names = plantvillage_class_names()
+    assert len(names) == 38 and names == sorted(names)
+    assert set(names) == set(load_split_tables()["test"]["label"])
+
+
+def test_committed_plantdoc_counts_are_consistent():
+    """data/plantdoc_counts.csv: 2,578 photos - 392 excluded = 2,186 kept, 2,184 usable,
+    7,371 leaf crops from 2,176 of them (Colab/Linux copy)."""
+    counts = pd.read_csv(PLANTDOC_COUNTS, keep_default_na=False)
+    per_class, total = counts[counts["plantdoc_class"] != "TOTAL"], counts.iloc[-1]
+    assert total["plantdoc_class"] == "TOTAL"
+    assert (total["in_folders"], total["excluded"], total["kept"], total["unreadable"],
+            total["usable"]) == (2578, 392, 2186, 2, 2184)
+    assert (total["crops"], total["crop_images"]) == (7371, 2176)
+    numeric = ["in_folders", "excluded", "kept", "unreadable", "usable_train", "usable_test",
+               "usable", "crops", "crop_images"]
+    assert (per_class[numeric].sum() == total[numeric]).all()
+    assert (per_class["kept"] == per_class["in_folders"] - per_class["excluded"]).all()
+    assert (per_class["usable"] == per_class["kept"] - per_class["unreadable"]).all()
+    assert (per_class["usable"] == per_class["usable_train"] + per_class["usable_test"]).all()
+    assert (per_class["crop_images"] <= per_class["usable"]).all()
+    names = plantvillage_class_names()
+    class_map = pd.read_csv(PLANTDOC_CLASS_MAP)
+    assert sorted(per_class["plantdoc_class"]) == sorted(class_map["plantdoc_class"])
+    assert all(names[i] == pv for i, pv in zip(per_class["label_index"], per_class["plantvillage_class"]))
+
+
+def _real_plantdoc_dir():
+    """The downloaded PlantDoc folder (FROSTLEAF_PLANTDOC_DIR overrides data/raw/plantdoc)."""
+    return os.environ.get("FROSTLEAF_PLANTDOC_DIR", PLANTDOC_DIR)
+
+
+@pytest.mark.skipif(not os.path.isdir(_real_plantdoc_dir()), reason="PlantDoc not downloaded")
+def test_real_plantdoc_counts_match_the_committed_counts():
+    """The downloaded PlantDoc gives exactly the committed per-class counts (2,186 kept)."""
+    names = plantvillage_class_names()
+    counts = count_plantdoc_images(names, plantdoc_dir=_real_plantdoc_dir())
+    expected = pd.read_csv(PLANTDOC_COUNTS, keep_default_na=False)
+    if os.name == "nt" and counts.iloc[-1]["in_folders"] != expected.iloc[-1]["in_folders"]:
+        pytest.skip("Windows copy is missing the 6 case-clash files; run on Colab/Linux "
+                    "or set FROSTLEAF_PLANTDOC_DIR to a complete copy")
+    pd.testing.assert_frame_equal(counts.reset_index(drop=True), expected, check_dtype=False)
+    examples, _ = list_plantdoc_examples(names, mode="full", plantdoc_dir=_real_plantdoc_dir())
+    assert len(examples) == 2184
+    assert (examples["label"] == [names[i] for i in examples["label_index"]]).all()
+    per_class = examples.groupby("plantdoc_class").size()
+    want = expected.set_index("plantdoc_class")["usable"]
+    assert per_class.to_dict() == want[want > 0].drop("TOTAL").to_dict()
 
 
 def test_cached_pipeline_matches_uncached(tmp_path):
