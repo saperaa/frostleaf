@@ -1,0 +1,9 @@
+# #48 (Phase 4), H1/H2 with a trained head: Model C started from Model B's trained
+# weights (seed 42 run 20261204-1645-modelB-ref-s42, head included), precision bf16_rtn.
+# Run with seeds 42, 43, 44 and --epochs 8 (the #19 budget). The weights file is not
+# in git: notebooks/08_h1_h2_seeds.ipynb copies it from Drive to this path.
+inherit: base.yaml
+model:
+  init_from: models/model_b_frozen_s42.weights.h5
+precision:
+  mode: bf16_rtn
