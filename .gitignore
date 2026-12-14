@@ -14,3 +14,8 @@ __pycache__/
 
 # trained weights (large; kept on Drive, not in git)
 experiments/runs/*/model.weights.h5
+
+# Phase 4: demo model folder (copied from a run), smoke outputs, demo example photos
+models/final/
+experiments/figures/final_smoke/
+app/examples/

@@ -49,8 +49,15 @@ python -m experiments.sanity_bf16_freeze      # bf16 freeze sanity check (~1 min
 python -m src.train --config model_a.yaml --author <name>               # one training run -> experiments/log.csv
 python -m src.compare_runs --a <run_id> --b <run_id> --name <ablation>   # per-class recall + overfitting gap of two runs
 python -m src.error_analysis --runs <run_id>  # confusion matrix, ROC, worst predictions, Grad-CAM -> experiments/figures/<run_id>/
+python -m src.final_eval --runs <s42> <s43> <s44>   # Phase 4 #28: test + PlantDoc, scored ONCE -> experiments/figures/final/
+python -m src.predict path/to/leaf.jpg        # Phase 4 #29: top-3 classes (model in models/final/)
+python -m app.app --share                     # Phase 4 #29: Gradio demo with Grad-CAM
 ```
-Each run appends a row to `experiments/log.csv`, saves curves to `experiments/curves/` and writes `experiments/runs/<run_id>/`. Evaluation on the test set and the demo come in Phase 4.
+Each run appends a row to `experiments/log.csv`, saves curves to `experiments/curves/` and writes `experiments/runs/<run_id>/`.
+
+**Test set and PlantDoc (#28).** `src.final_eval` refuses to run before `configs/final.yaml` exists and refuses to score the same runs twice (`experiments/figures/final/scored.json`). It scores the PlantVillage test split, the same predictions on the PlantDoc classes only, PlantDoc leaf crops and PlantDoc full photos, and reports macro-F1, accuracy, per-class recall and the lab-to-field gap as mean ± std over the 3 seeds. Every prediction is saved, so report tables are rebuilt from files. Colab runner: `notebooks/09_final_evaluation.ipynb`.
+
+**Demo (#29).** Copy a run folder (`config.json`, `val_metrics.json`, `model.weights.h5`) to `models/final/`, or pass `--model-dir experiments/runs/<run_id>`. `src.predict` uses the training preprocessing (`src.data.decode_image` + `src.data.preprocess`) and also reports inference time and model size; `--gradcam out.png` saves a Grad-CAM overlay. Colab runner with a public link: `notebooks/10_demo.ipynb`. On Hugging Face Spaces, set `FROSTLEAF_MODEL_DIR` and `FROSTLEAF_WEIGHTS_URL` (direct link to the weights) and run `app/app.py`.
 
 ## Datasets
 - PlantVillage: https://huggingface.co/datasets/mohanty/PlantVillage (Hughes & Salathé 2015; Mohanty et al. 2016)
@@ -64,7 +71,7 @@ notebooks/    01_eda.ipynb, 02_results.ipynb
 src/          config, data, models, precision, train, evaluate, predict
 experiments/  log.csv (every run), curves/, sanity check
 models/       final saved model + preprocessing objects
-app/          Gradio demo
+app/          Gradio demo (app.py)
 report/       report PDF + slides
 tests/        pytest unit tests
 ```
