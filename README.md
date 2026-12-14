@@ -52,12 +52,20 @@ python -m src.error_analysis --runs <run_id>  # confusion matrix, ROC, worst pre
 python -m src.final_eval --runs <s42> <s43> <s44>   # Phase 4 #28: test + PlantDoc, scored ONCE -> experiments/figures/final/
 python -m src.predict path/to/leaf.jpg        # Phase 4 #29: top-3 classes (model in models/final/)
 python -m app.app --share                     # Phase 4 #29: Gradio demo with Grad-CAM
+python -m src.reproduce                       # Phase 4 #30: re-score the final model, compare with the committed numbers
 ```
 Each run appends a row to `experiments/log.csv`, saves curves to `experiments/curves/` and writes `experiments/runs/<run_id>/`.
 
 **Test set and PlantDoc (#28).** `src.final_eval` refuses to run before `configs/final.yaml` exists and refuses to score the same runs twice (`experiments/figures/final/scored.json`). It scores the PlantVillage test split, the same predictions on the PlantDoc classes only, PlantDoc leaf crops and PlantDoc full photos, and reports macro-F1, accuracy, per-class recall and the lab-to-field gap as mean ± std over the 3 seeds. Every prediction is saved, so report tables are rebuilt from files. Colab runner: `notebooks/09_final_evaluation.ipynb`.
 
 **Demo (#29).** Copy a run folder (`config.json`, `val_metrics.json`, `model.weights.h5`) to `models/final/`, or pass `--model-dir experiments/runs/<run_id>`. `src.predict` uses the training preprocessing (`src.data.decode_image` + `src.data.preprocess`) and also reports inference time and model size; `--gradcam out.png` saves a Grad-CAM overlay. Colab runner with a public link: `notebooks/10_demo.ipynb`. On Hugging Face Spaces, set `FROSTLEAF_MODEL_DIR` and `FROSTLEAF_WEIGHTS_URL` (direct link to the weights) and run `app/app.py`.
+
+**Reproduce the final results (#30).** One command, after `pip install -r requirements.txt` and `python data/download.py`:
+```bash
+python -m src.reproduce                  # from the final weights (minutes on a GPU)
+python -m src.reproduce --retrain        # from scratch: trains final.yaml with seeds 42-44 (~3 GPU-hours), tol 0.01
+```
+It finds the 3 final runs in `experiments/log.csv`, downloads any missing weights listed in `models/final/weights.json`, scores the test split again into `experiments/reproduce/` (never over the committed results) and checks every run's macro-F1 and accuracy against `experiments/figures/final/per_run.csv` (default tolerance 0.001). It prints a pass/fail table, writes `experiments/reproduce/reproduce.md` and exits with code 1 if a number does not match. Colab runner: `notebooks/11_reproduce.ipynb`.
 
 ## Datasets
 - PlantVillage: https://huggingface.co/datasets/mohanty/PlantVillage (Hughes & Salathé 2015; Mohanty et al. 2016)
