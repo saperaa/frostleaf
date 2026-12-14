@@ -1,0 +1,3 @@
+# Final model (#26), chosen in step 1 on validation (seed 42, 14 Dec 2026):
+# lr 1e-4 run 20261214-1519-modelC-ref-s42 val macro-F1 0.9862; lr 1e-5 run 20261214-1701-modelC-ref-s42 val macro-F1 0.9778
+inherit: final_candidate_lr1e-4.yaml
