@@ -45,6 +45,7 @@ PLANTDOC_DIR = os.path.join(RAW_DIR, "plantdoc")
 PLANTDOC_BOXES_DIR = os.path.join(RAW_DIR, "plantdoc_boxes")
 PLANTDOC_CLASS_MAP = os.path.join(DATA_DIR, "plantdoc_class_map.csv")
 PLANTDOC_EXCLUDE = os.path.join(DATA_DIR, "plantdoc_exclude.csv")
+PLANTDOC_COUNTS = os.path.join(DATA_DIR, "plantdoc_counts.csv")  # expected counts (Linux/Colab)
 
 SPLIT_COLUMNS = ["image_id", "leaf_id", "label", "file_hash"]
 SPLIT_NAMES = ("train", "val", "test")
@@ -631,6 +632,111 @@ def _read_plantdoc_boxes(boxes_dir: str) -> pd.DataFrame:
     return out[(out["x1"] > out["x0"]) & (out["y1"] > out["y0"])].drop_duplicates()
 
 
+def plantvillage_class_names(splits_dir: str = SPLITS_DIR) -> list[str]:
+    """The 38 PlantVillage class names in model output order, from the committed split.
+
+    The Hugging Face ClassLabel lists the classes alphabetically, so the sorted
+    split labels give the same order as `load_plantvillage` without needing the
+    downloaded images.
+    """
+    return sorted(load_split_tables(splits_dir)["train"]["label"].unique())
+
+
+_PLANTDOC_FILE_COLUMNS = ["path", "rel_path", "filename", "split", "plantdoc_class", "label",
+                          "label_index", "width", "height", "status"]
+
+
+def _scan_plantdoc(class_names: list[str], plantdoc_dir: str, class_map_path: str,
+                   exclude_path: str) -> tuple[pd.DataFrame, dict[str, str]]:
+    """Walk the mapped PlantDoc class folders and give every file a status.
+
+    status is "excluded" (listed in the exclusion file), "unreadable" (not a
+    JPEG/PNG/BMP/GIF that PIL can open) or "usable". Width and height are set
+    for usable files only.
+    """
+    from PIL import Image
+
+    class_map = pd.read_csv(class_map_path)
+    mapping = {r.plantdoc_class: r.plantvillage_class for r in class_map.itertuples()
+               if r.plantvillage_class in class_names}
+    excluded = read_plantdoc_exclusions(exclude_path)
+    index = {name: i for i, name in enumerate(class_names)}
+
+    rows = []
+    for split in ("train", "test"):
+        for pd_class, pv_class in mapping.items():
+            folder = os.path.join(plantdoc_dir, split, pd_class)
+            if not os.path.isdir(folder):
+                continue
+            for fname in sorted(os.listdir(folder)):
+                rel = f"{split}/{pd_class}/{fname}"
+                path = os.path.join(folder, fname)
+                width = height = None
+                if rel in excluded:
+                    status = "excluded"
+                elif not fname.lower().endswith(IMAGE_EXTENSIONS):
+                    status = "unreadable"
+                else:
+                    try:
+                        with Image.open(path) as im:
+                            width, height = im.size
+                            im.load()  # catch truncated files, not just bad headers
+                            ok = im.format in ("JPEG", "PNG", "BMP", "GIF")
+                    except Exception:
+                        ok = False
+                    status = "usable" if ok else "unreadable"
+                rows.append({"path": path, "rel_path": rel, "filename": fname, "split": split,
+                             "plantdoc_class": pd_class, "label": pv_class,
+                             "label_index": index[pv_class], "width": width, "height": height,
+                             "status": status})
+    return pd.DataFrame(rows, columns=_PLANTDOC_FILE_COLUMNS), mapping
+
+
+def count_plantdoc_images(class_names: list[str], plantdoc_dir: str = PLANTDOC_DIR,
+                          class_map_path: str = PLANTDOC_CLASS_MAP,
+                          exclude_path: str = PLANTDOC_EXCLUDE,
+                          boxes_dir: str | None = PLANTDOC_BOXES_DIR) -> pd.DataFrame:
+    """Count PlantDoc photos per class at each cleaning step (train + test folders).
+
+    Columns: plantdoc_class, plantvillage_class, label_index, in_folders (files
+    in the class folders), excluded (in data/plantdoc_exclude.csv), kept
+    (in_folders - excluded), unreadable (kept but not a decodable image),
+    usable_train, usable_test and usable (what `load_plantdoc_shared_classes`
+    scores in mode="full"). If the box CSVs are in `boxes_dir` (None skips
+    them), also crops and crop_images: the leaf crops scored in mode="crops"
+    and the photos they come from. One row per mapped PlantDoc class, so a
+    class whose folders are missing shows zeros; the last row is the total.
+    """
+    files, mapping = _scan_plantdoc(class_names, plantdoc_dir, class_map_path, exclude_path)
+    index = {name: i for i, name in enumerate(class_names)}
+    rows = []
+    for pd_class, pv_class in mapping.items():
+        f = files[files["plantdoc_class"] == pd_class]
+        usable = f["status"] == "usable"
+        rows.append({"plantdoc_class": pd_class, "plantvillage_class": pv_class,
+                     "label_index": index[pv_class], "in_folders": len(f),
+                     "excluded": int((f["status"] == "excluded").sum()),
+                     "kept": int((f["status"] != "excluded").sum()),
+                     "unreadable": int((f["status"] == "unreadable").sum()),
+                     "usable_train": int((usable & (f["split"] == "train")).sum()),
+                     "usable_test": int((usable & (f["split"] == "test")).sum()),
+                     "usable": int(usable.sum())})
+    counts = pd.DataFrame(rows).sort_values("plantdoc_class").reset_index(drop=True)
+    if boxes_dir is not None and all(os.path.exists(os.path.join(boxes_dir, n))
+                                     for n in ("train_labels.csv", "test_labels.csv")):
+        crops, _ = list_plantdoc_examples(class_names, mode="crops", plantdoc_dir=plantdoc_dir,
+                                          boxes_dir=boxes_dir, class_map_path=class_map_path,
+                                          exclude_path=exclude_path)
+        by_class = crops.groupby("plantdoc_class")
+        counts["crops"] = counts["plantdoc_class"].map(by_class.size()).fillna(0).astype(int)
+        counts["crop_images"] = (counts["plantdoc_class"].map(by_class["rel_path"].nunique())
+                                 .fillna(0).astype(int))
+    total = counts.drop(columns=["plantdoc_class", "plantvillage_class", "label_index"]).sum()
+    total_row = {"plantdoc_class": "TOTAL", "plantvillage_class": "", "label_index": -1,
+                 **total.astype(int).to_dict()}
+    return pd.concat([counts, pd.DataFrame([total_row])], ignore_index=True)
+
+
 def list_plantdoc_examples(class_names: list[str], mode: str = "crops",
                            plantdoc_dir: str = PLANTDOC_DIR,
                            boxes_dir: str = PLANTDOC_BOXES_DIR,
@@ -651,43 +757,14 @@ def list_plantdoc_examples(class_names: list[str], mode: str = "crops",
         label (PlantVillage name), label_index, width, height and, in crops
         mode, x0, y0, x1, y1; mapping is {PlantDoc class: PlantVillage class}.
     """
-    from PIL import Image
-
     if mode not in ("crops", "full"):
         raise ValueError("mode must be 'crops' or 'full'")
-    class_map = pd.read_csv(class_map_path)
-    mapping = {r.plantdoc_class: r.plantvillage_class for r in class_map.itertuples()
-               if r.plantvillage_class in class_names}
-    excluded = read_plantdoc_exclusions(exclude_path)
-    index = {name: i for i, name in enumerate(class_names)}
-
-    rows, unreadable = [], 0
-    for split in ("train", "test"):
-        for pd_class, pv_class in mapping.items():
-            folder = os.path.join(plantdoc_dir, split, pd_class)
-            if not os.path.isdir(folder):
-                continue
-            for fname in sorted(os.listdir(folder)):
-                rel = f"{split}/{pd_class}/{fname}"
-                if rel in excluded or not fname.lower().endswith(IMAGE_EXTENSIONS):
-                    continue
-                path = os.path.join(folder, fname)
-                try:
-                    with Image.open(path) as im:
-                        ok = im.format in ("JPEG", "PNG", "BMP", "GIF")
-                        width, height = im.size
-                except Exception:
-                    ok = False
-                if not ok:
-                    unreadable += 1
-                    continue
-                rows.append({"path": path, "rel_path": rel, "filename": fname,
-                             "plantdoc_class": pd_class, "label": pv_class,
-                             "label_index": index[pv_class], "width": width, "height": height})
+    files, mapping = _scan_plantdoc(class_names, plantdoc_dir, class_map_path, exclude_path)
+    unreadable = int((files["status"] == "unreadable").sum())
     if unreadable:
         warnings.warn(f"PlantDoc: skipped {unreadable} unreadable/unsupported files")
-    examples = pd.DataFrame(rows, columns=["path", "rel_path", "filename", "plantdoc_class",
-                                           "label", "label_index", "width", "height"])
+    examples = (files[files["status"] == "usable"].drop(columns=["split", "status"])
+                .reset_index(drop=True))
     if mode == "crops":
         boxes = _read_plantdoc_boxes(boxes_dir)
         merged = examples.merge(boxes, left_on=["filename", "plantdoc_class"],
@@ -769,10 +846,22 @@ def load_plantdoc_shared_classes(class_names: list[str], mode: str = "crops",
 # Command line
 # ---------------------------------------------------------------------------
 def main() -> None:
-    """CLI: `make-splits` builds data/splits/, `check` runs the leakage check on it."""
+    """CLI: `make-splits` builds data/splits/, `check` runs the leakage check on it,
+    `plantdoc-counts` counts the PlantDoc photos per class and writes
+    data/plantdoc_counts.csv."""
     parser = argparse.ArgumentParser(description="FrostLeaf data utilities")
-    parser.add_argument("command", choices=["make-splits", "check"])
+    parser.add_argument("command", choices=["make-splits", "check", "plantdoc-counts"])
+    parser.add_argument("--plantdoc-dir", default=PLANTDOC_DIR,
+                        help="PlantDoc folder (plantdoc-counts only)")
+    parser.add_argument("--out", default=PLANTDOC_COUNTS,
+                        help="CSV to write (plantdoc-counts only)")
     args = parser.parse_args()
+    if args.command == "plantdoc-counts":
+        counts = count_plantdoc_images(plantvillage_class_names(), plantdoc_dir=args.plantdoc_dir)
+        counts.to_csv(args.out, index=False)
+        print(counts.to_string(index=False))
+        print(f"wrote {args.out}")
+        return
     if args.command == "make-splits":
         summary = make_plantvillage_splits()
         print("sizes:", summary["sizes"])

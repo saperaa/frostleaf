@@ -1,0 +1,30 @@
+plantdoc_class,plantvillage_class,label_index,in_folders,excluded,kept,unreadable,usable_train,usable_test,usable,crops,crop_images
+Apple Scab Leaf,Apple___Apple_scab,0,93,13,80,0,71,9,80,142,80
+Apple leaf,Apple___healthy,3,91,47,44,0,35,9,44,160,44
+Apple rust leaf,Apple___Cedar_apple_rust,2,89,8,81,0,71,10,81,168,81
+Bell_pepper leaf,"Pepper,_bell___healthy",19,61,1,60,0,52,8,60,320,60
+Bell_pepper leaf spot,"Pepper,_bell___Bacterial_spot",18,71,6,65,0,58,7,65,249,65
+Blueberry leaf,Blueberry___healthy,4,117,20,97,0,89,8,97,771,97
+Cherry leaf,Cherry_(including_sour)___healthy,6,57,1,56,0,46,10,56,236,56
+Corn Gray leaf spot,Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot,7,68,10,58,0,55,3,58,66,57
+Corn leaf blight,Corn_(maize)___Northern_Leaf_Blight,9,192,26,166,0,156,10,166,296,166
+Corn rust leaf,Corn_(maize)___Common_rust_,8,116,8,108,1,97,10,107,114,105
+Peach leaf,Peach___healthy,17,112,62,50,0,47,3,50,308,50
+Potato leaf early blight,Potato___Early_blight,20,117,33,84,0,81,3,84,256,84
+Potato leaf late blight,Potato___Late_blight,21,105,20,85,1,79,5,84,187,84
+Raspberry leaf,Raspberry___healthy,23,119,20,99,0,95,4,99,450,99
+Soyabean leaf,Soybean___healthy,24,65,14,51,0,46,5,51,206,51
+Squash Powdery mildew leaf,Squash___Powdery_mildew,25,130,6,124,0,120,4,124,247,124
+Strawberry leaf,Strawberry___healthy,27,96,10,86,0,78,8,86,429,86
+Tomato Early blight leaf,Tomato___Early_blight,29,88,10,78,0,70,8,78,188,78
+Tomato Septoria leaf spot,Tomato___Septoria_leaf_spot,32,151,16,135,0,126,9,135,396,133
+Tomato leaf,Tomato___healthy,37,63,5,58,0,50,8,58,350,58
+Tomato leaf bacterial spot,Tomato___Bacterial_spot,28,110,14,96,0,89,7,96,209,95
+Tomato leaf late blight,Tomato___Late_blight,30,111,8,103,0,93,10,103,202,102
+Tomato leaf mosaic virus,Tomato___Tomato_mosaic_virus,36,54,4,50,0,41,9,50,242,50
+Tomato leaf yellow virus,Tomato___Tomato_Yellow_Leaf_Curl_Virus,35,76,10,66,0,62,4,66,593,66
+Tomato mold leaf,Tomato___Leaf_Mold,31,91,6,85,0,80,5,85,257,84
+Tomato two spotted spider mites leaf,Tomato___Spider_mites Two-spotted_spider_mite,33,2,2,0,0,0,0,0,0,0
+grape leaf,Grape___healthy,14,69,3,66,0,54,12,66,210,66
+grape leaf black rot,Grape___Black_rot,11,64,9,55,0,48,7,55,119,55
+TOTAL,,-1,2578,392,2186,2,1989,195,2184,7371,2176

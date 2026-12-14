@@ -21,7 +21,7 @@ All 28 `plantvillage_class` names in `plantdoc_class_map.csv` match a label name
 - `data/splits/{train,val,test}.csv` holds the result (`image_id` = Hugging Face `image_path`, `leaf_id`, `label` = class name, `file_hash` = MD5 of the image file). Every member loads the same split through `src.data.load_plantvillage()`. Regenerate it with `python -m src.data make-splits` (byte-identical on re-run) and check it with `python -m src.data check` (no download needed).
 - The segmented variant reuses the colour split's validation **leaves**, so all variants validate on the same physical leaves.
 - Class weights (`compute_class_weights`) come from the train split only; augmentation (`flip`, `rotate`, optionally `brightness`, `contrast`, `zoom`) runs on the train split only.
-- PlantDoc: evaluation only (we never train on it, so its train and test folders are both used). `data/plantdoc_class_map.csv` maps all 28 PlantDoc classes onto PlantVillage names.
+- PlantDoc: evaluation only (we never train on it, so its train and test folders are both used). `data/plantdoc_class_map.csv` maps all 28 PlantDoc classes onto PlantVillage names; `load_plantdoc_shared_classes` returns them as PlantVillage class indices (2,184 usable photos, see below).
 
 ## Leakage findings (PlantVillage colour)
 - Several photos per leaf: the 43,596 official-train images come from 16,124 `leaf_id`s. 9,595 leaves have 1 photo, 344 have 2, 109 have 3, 4,416 have 4, and 1,660 have 5 to 33. Splitting by image would put photos of one leaf in both train and validation.
@@ -86,21 +86,21 @@ The official test is 20% of the data, so keeping it untouched gives about 64/16/
 ## PlantDoc: leaf crops (decision)
 **Decision: crops.** The PlantDoc object-detection release has a box for every annotated leaf (`train_labels.csv`, `test_labels.csv`: file name, image size, class, box). It is CC BY 4.0, like the classification set, and its file names match 2,562 of the 2,578 classification images. So the survey's choice works now: `load_plantdoc_shared_classes(class_names)` defaults to `mode="crops"` and scores one example per box. `mode="full"` scores whole photos for comparison.
 
-How crops are made: boxes are matched by file name and class, stored as fractions of the image they were drawn on, cut out of the classification image, then passed through the same `preprocess` as PlantVillage. Skipped: boxes smaller than 5% of the image on a side, 3 images with no box, and 5 images whose box file was drawn on a rotated (EXIF) copy, where the box would land in the wrong place.
+How crops are made: boxes are matched by file name and class, stored as fractions of the image they were drawn on, cut out of the classification image, then passed through the same `preprocess` as PlantVillage. Skipped: boxes smaller than 5% of the image on a side, and images with no box or whose box file was drawn on a rotated (EXIF) copy, where the box would land in the wrong place.
 
 | PlantDoc class | PlantVillage class | Full images | Leaf crops |
 |---|---|---:|---:|
 | Apple Scab Leaf | Apple___Apple_scab | 80 | 142 |
 | Apple leaf | Apple___healthy | 44 | 160 |
-| Apple rust leaf | Apple___Cedar_apple_rust | 80 | 167 |
+| Apple rust leaf | Apple___Cedar_apple_rust | 81 | 168 |
 | Bell_pepper leaf | Pepper,_bell___healthy | 60 | 320 |
 | Bell_pepper leaf spot | Pepper,_bell___Bacterial_spot | 65 | 249 |
-| Blueberry leaf | Blueberry___healthy | 95 | 759 |
+| Blueberry leaf | Blueberry___healthy | 97 | 771 |
 | Cherry leaf | Cherry_(including_sour)___healthy | 56 | 236 |
 | Corn Gray leaf spot | Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot | 58 | 66 |
-| Corn leaf blight | Corn_(maize)___Northern_Leaf_Blight | 165 | 295 |
+| Corn leaf blight | Corn_(maize)___Northern_Leaf_Blight | 166 | 296 |
 | Corn rust leaf | Corn_(maize)___Common_rust_ | 107 | 114 |
-| Peach leaf | Peach___healthy | 49 | 300 |
+| Peach leaf | Peach___healthy | 50 | 308 |
 | Potato leaf early blight | Potato___Early_blight | 84 | 256 |
 | Potato leaf late blight | Potato___Late_blight | 84 | 187 |
 | Raspberry leaf | Raspberry___healthy | 99 | 450 |
@@ -108,20 +108,20 @@ How crops are made: boxes are matched by file name and class, stored as fraction
 | Squash Powdery mildew leaf | Squash___Powdery_mildew | 124 | 247 |
 | Strawberry leaf | Strawberry___healthy | 86 | 429 |
 | Tomato Early blight leaf | Tomato___Early_blight | 78 | 188 |
-| Tomato Septoria leaf spot | Tomato___Septoria_leaf_spot | 135 | 400 |
+| Tomato Septoria leaf spot | Tomato___Septoria_leaf_spot | 135 | 396 |
 | Tomato leaf | Tomato___healthy | 58 | 350 |
-| Tomato leaf bacterial spot | Tomato___Bacterial_spot | 96 | 214 |
-| Tomato leaf late blight | Tomato___Late_blight | 103 | 203 |
+| Tomato leaf bacterial spot | Tomato___Bacterial_spot | 96 | 209 |
+| Tomato leaf late blight | Tomato___Late_blight | 103 | 202 |
 | Tomato leaf mosaic virus | Tomato___Tomato_mosaic_virus | 50 | 242 |
 | Tomato leaf yellow virus | Tomato___Tomato_Yellow_Leaf_Curl_Virus | 66 | 593 |
-| Tomato mold leaf | Tomato___Leaf_Mold | 85 | 259 |
+| Tomato mold leaf | Tomato___Leaf_Mold | 85 | 257 |
 | grape leaf | Grape___healthy | 66 | 210 |
 | grape leaf black rot | Grape___Black_rot | 55 | 119 |
-| **Total (27 classes)** | | **2,179** | **7,349 (from 2,171 images)** |
+| **Total (27 classes)** | | **2,184** | **7,371 (from 2,176 images)** |
 
-Counts are after the exclusion list and after dropping 2 files that are not JPEG/PNG/BMP/GIF. They were measured on Windows, where the 6 case-clash files are missing, so a Colab run can differ by a few images. `Tomato two spotted spider mites leaf` has no images left.
+Counts are from `data/plantdoc_counts.csv` (written by `python -m src.data plantdoc-counts` on the complete Colab/Linux copy and checked by `tests/test_data.py`): 2,578 photos in the 28 mapped class folders, 392 excluded, **2,186 kept**, 2 of them truncated JPEGs that cannot be decoded, so **2,184 usable**. On Windows the 6 case-clash files are missing, which gives 2,179 usable photos and 7,349 crops. `Tomato two spotted spider mites leaf` has no images left.
 
-Limitations: crops from one photo are not independent (Blueberry gets 759 crops from 95 photos), so we also report full-image results; the boxes come from the PlantDoc authors and were not re-checked by us.
+Limitations: crops from one photo are not independent (Blueberry gets 771 crops from 97 photos), so we also report full-image results; the boxes come from the PlantDoc authors and were not re-checked by us.
 
 ## PlantDoc exclusion list (`plantdoc_exclude.csv`)
 All 2,578 images of the 28 mapped PlantDoc classes (train + test folders) were reviewed by eye. 392 are listed for removal, one row per file (`path` relative to the PlantDoc repo root, `plantdoc_class`, one-word `reason`). The loader drops every listed file.
