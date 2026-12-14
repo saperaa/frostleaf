@@ -138,16 +138,17 @@ Generated with `python -m src.error_analysis --all` across all 10 trained runs i
 2. **Background shortcut risk (EDA finding 6) shows up on Corn Common rust:**
    - Across the random validation sample, Model C's Grad-CAM background ratio sits near `0.91–1.01` (roughly neutral).
    - On *Corn Common rust* (which has predominantly black lab backgrounds), several runs (`classweights_off` `1.42`, `augmentation_none` `1.34`, `batch 16` `1.70`) show background ratios **above `1.3`**, indicating partial reliance on the dark backdrop — whereas `lr = 1e-4, batch 32` keeps it at **`0.814`** (more focused on the leaf than the background) while still achieving `1.000` recall!
-3. **Reference models comparison (Model B vs. Model C; Model A pending weights):**
-   We ran `python -m src.error_analysis --runs 20261204-1645-modelB-ref-s42 20261204-1640-modelC-ref-s42` (`experiments/figures/20261204-1645-modelB-ref-s42/`, `experiments/figures/20261204-1640-modelC-ref-s42/`, and `experiments/figures/background_attention_by_model.md`). **Model A (`20261204-1605-modelA-ref-s42`) was not included in this pass** because its `model.weights.h5` (`model_a_results.zip`) was not available locally; once placed in `experiments/runs/20261204-1605-modelA-ref-s42/model.weights.h5`, re-running `src.error_analysis` on all three reference IDs completes the direct A vs. B vs. C table.
+3. **Reference models comparison (Model A vs. Model B vs. Model C):**
+   Running `python -m src.error_analysis --runs 20261204-1605-modelA-ref-s42 20261204-1645-modelB-ref-s42 20261204-1640-modelC-ref-s42` (`experiments/figures/<run_id>/` and `experiments/figures/background_attention_by_model.md`) directly compares the three architectures on the `8,659` validation images:
 
 | Model | Run | Val macro-F1 | Val accuracy | Macro ROC-AUC | Total errors | Same-crop error share | Grad-CAM bg ratio (sample) | Corn rust recall | Corn rust bg ratio |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Model B (frozen ResNet-50) | `20261204-1645-modelB-ref-s42` | 0.9426 | 0.9530 | 0.9993 | 407 | 74% | **0.754** | 1.000 | **1.237** |
+| Model A (CNN from scratch) | `20261204-1605-modelA-ref-s42` | 0.8333 | 0.8555 | 0.9958 | 1,251 | 58% | 0.822 | 0.974 | **1.979** |
+| Model B (frozen ResNet-50) | `20261204-1645-modelB-ref-s42` | 0.9426 | 0.9530 | 0.9993 | 407 | 74% | **0.754** | **1.000** | **1.237** |
 | Model C (`conv5` fine-tuned) | `20261204-1640-modelC-ref-s42` | **0.9574** | **0.9670** | **0.9995** | **286** | 72% | 0.892 | 0.995 | 1.448 |
 
-   - Fine-tuning `conv5` (Model C) cuts total validation errors by **30%** (`407 → 286`), while keeping the same-crop error share virtually unchanged (`74% → 72%`), confirming that remaining mistakes in both transfer models are predominantly visually similar diseases of the same crop (e.g. *Tomato Spider mites → Target Spot* at 33 cases and *Corn Gray leaf spot ↔ Northern Leaf Blight* at 24 cases combined in Model C).
-   - Both reference models focus more on the leaf than the background on the random sample (`0.754` for Model B, `0.892` for Model C), **but** both show elevated background attention on *Corn Common rust* (`1.237` for Model B, rising to `1.448` for Model C), indicating that fine-tuning `conv5` on PlantVillage slightly increases reliance on the dark Corn Common rust backdrop.
+   - **Errors & same-crop share:** Pretrained ResNet-50 features cut total validation errors by **67%** from Model A to Model B (`1,251 → 407`), and fine-tuning `conv5` (Model C) cuts them another **30%** (`407 → 286`, **−77%** vs. Model A). At the same time, the same-crop error share rises from **58%** (Model A, which still confuses crops across 42% of its errors) to **74%** (Model B) and **72%** (Model C), showing that transfer models solve crop identity and fail mainly on visually similar diseases of the same crop (e.g. *Tomato Spider mites → Target Spot*, *Corn Gray leaf spot ↔ Northern Leaf Blight*).
+   - **Corn Common rust background shortcut (EDA finding 6):** All three models focus more on the leaf than the background across the random validation sample (`0.754–0.892`), **but** on *Corn Common rust* (black lab backdrop), **Model A shows nearly 2× uniform background attention (`1.979`)** despite lower recall (`0.974`), confirming that training from scratch latches onto the dark background shortcut far more strongly than the ImageNet-pretrained backbones (Model B `1.237` at `1.000` recall; Model C `1.448` at `0.995` recall, where fine-tuning `conv5` on PlantVillage slightly re-introduces backdrop reliance).
 
 ---
 

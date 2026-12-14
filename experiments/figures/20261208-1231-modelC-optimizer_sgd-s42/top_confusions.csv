@@ -1,16 +1,3 @@
-true,predicted,count,share_of_true,same_crop
-Orange___Haunglongbing_(Citrus_greening),Potato___healthy,294,0.3245,False
-Soybean___healthy,Potato___healthy,190,0.2306,False
-Soybean___healthy,Cherry_(including_sour)___healthy,163,0.1978,False
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato___Tomato_mosaic_virus,155,0.1821,True
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Tomato___Leaf_Mold,122,0.1434,True
-Tomato___Bacterial_spot,Tomato___Leaf_Mold,99,0.2912,True
-Peach___Bacterial_spot,Peach___healthy,96,0.2727,True
-Apple___healthy,Grape___healthy,91,0.3346,False
-Tomato___healthy,Grape___healthy,78,0.3108,False
-Orange___Haunglongbing_(Citrus_greening),Tomato___Spider_mites Two-spotted_spider_mite,70,0.0773,False
-Grape___Black_rot,Grape___healthy,67,0.335,True
-Tomato___Tomato_Yellow_Leaf_Curl_Virus,Grape___Leaf_blight_(Isariopsis_Leaf_Spot),65,0.0764,False
-Soybean___healthy,"Pepper,_bell___healthy",64,0.0777,False
-"Pepper,_bell___healthy",Potato___healthy,63,0.2625,False
-Grape___Esca_(Black_Measles),Grape___healthy,62,0.2818,True
+version https://git-lfs.github.com/spec/v1
+oid sha256:b3ce6bd11a340c90651fdc99353c49efc53dda0fee8424d6847ad7706384031a
+size 1034
