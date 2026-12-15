@@ -23,8 +23,10 @@ C 0.957 (0.972 with conv4 + conv5 unfrozen). We then store the weights in pure b
 while keeping fp32 optimizer state. With round-to-nearest, fine-tuning Model C loses 96.9%
 of its weight updates and drops to 0.835, below the frozen Model B; training from scratch
 loses about half and drops far less. Stochastic rounding restores fp32 quality (0.959) at
-the same 16-bit storage. Final 3-seed test-set and PlantDoc field-photo results:
-**[#26, #28]**.
+the same 16-bit storage; a 3-seed re-run from Model B's trained weights confirms the freeze
+(97.0% of updates lost) but shrinks its accuracy cost to 0.009. The final model (conv4 +
+conv5 at lr 1e-4) reaches 0.984 ± 0.003 validation macro-F1 over 3 seeds. Test-set and
+PlantDoc field-photo results: **[#28]**.
 
 ## 1. Problem and data
 
