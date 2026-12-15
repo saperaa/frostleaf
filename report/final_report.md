@@ -7,8 +7,7 @@ Homd11 (Model Architect), Mohamed Mostafa (Data Engineer), Muhammed Adel (Experi
 Engineer), Marawan Khaled (Evaluation & Deployment).
 
 > **Draft status (Phase 4, #31).** Sections 1–6 are written from merged Phase 1–3 work.
-> Places marked **[#26]**, **[#28]** or **[Homd11 H1/H2 seeds]** are filled in when those
-> Phase 4 results land. Every number in this report comes from `experiments/log.csv`, a run
+> Places marked **[#28]** are filled in when the one-time test scoring lands. Every number in this report comes from `experiments/log.csv`, a run
 > folder or a file under `experiments/figures/`; none is typed by hand.
 
 ---
@@ -129,8 +128,23 @@ frozen Model B; training from scratch keeps 80%. **H2 supported:** stochastic ro
 still leaves most single steps unchanged, but each weight moves with probability equal to
 the discarded fraction, so the update is kept in expectation (update ratio 1.000). The
 mixed control matches fp32 for C, so the loss comes from weight *storage*, not bf16
-*compute*. 3-seed confirmation with a trained head (Model C started from Model B):
-**[Homd11 H1/H2 seeds]**.
+*compute*.
+
+**3-seed confirmation with a trained head** (Model C started from Model B's weights, 8
+epochs, mean ± std over seeds 42–44, `experiments/figures/ablations/h1h2_seeds_fromB/`):
+
+| Model C from Model B | Val macro-F1 | Updates lost, backbone / head | Update ratio (backbone) |
+|---|---|---|---|
+| fp32 | 0.9688 ± 0.0009 | 0% / 0% | 1.000 |
+| bf16 RTN | 0.9594 ± 0.0014 | 97.0% / 99.7% | 0.092 |
+| bf16 SR | 0.9685 ± 0.0032 | 93.5% / 99.2% | 1.000 |
+
+Round-to-nearest still loses 97.0% of backbone updates in every seed, so the freeze is
+confirmed. But with a trained head the accuracy cost shrinks from −0.122 (random head) to
+−0.009, still 7–10× the seed spread: round-to-nearest keeps about two thirds of
+fine-tuning's gain over Model B while applying under a tenth of the intended update.
+**H1's mechanism holds; "ends up close to Model B" does not once the head is trained.**
+**H2 holds:** stochastic rounding matches fp32 at the same 16-bit storage.
 
 ### 4.3 Optimizer and weight decay (H3, H4)
 
@@ -169,15 +183,27 @@ the same crop (e.g. tomato target spot vs spider mites, corn grey leaf spot vs n
 blight). Grad-CAM shows Model A leaning hardest on the black lab background for Corn Common
 rust, the shortcut the EDA flagged.
 
-## 5. Final model and test results [#26, #28]
+## 5. Final model and test results [#28]
 
 Final configuration chosen on validation (`configs/final.yaml`): Model C, conv4 + conv5
-unfrozen, lr **[#26 step 1]**, batch 32, Adam, fp32, balanced class weights, flip + rotation.
+unfrozen, lr **1e-4**, batch 32, Adam, fp32, balanced class weights, flip + rotation, up to
+30 epochs with early stopping (patience 5). The learning rate was picked on validation with
+seed 42: lr 1e-4 reached 0.9862 val macro-F1 against 0.9778 for lr 1e-5. The configuration
+was then frozen and trained with seeds 42, 43 and 44 (#26):
+
+| Seed | Epochs (best) | Val macro-F1 | Val accuracy |
+|---|---|---|---|
+| 42 | 15 (10) | 0.9849 | 98.79% |
+| 43 | 24 (19) | 0.9862 | 98.83% |
+| 44 | 18 (13) | 0.9805 | 98.56% |
 
 | Metric (mean ± std, seeds 42–44) | Validation | PlantVillage test | PlantDoc (field) |
 |---|---|---|---|
-| Macro-F1 | [#26] | [#28] | [#28] |
-| Accuracy | [#26] | [#28] | [#28] |
+| Macro-F1 | 0.9839 ± 0.0030 | [#28] | [#28] |
+| Accuracy | 0.9873 ± 0.0015 | [#28] | [#28] |
+
+Fine-tuning two ResNet-50 stages at the higher learning rate, with a longer budget, adds
+about 0.012 over the best Phase 3 setting (0.972) and 0.027 over Model C (0.957).
 
 Lab-to-field gap and per-class PlantDoc recall: **[#28]**.
 
@@ -188,7 +214,11 @@ Lab-to-field gap and per-class PlantDoc recall: **[#28]**.
 - In #19, Model C started with a **random head**, which also freezes in bf16 RTN and
   exaggerates the drop; the 3-seed re-run from Model B's weights isolates the backbone.
 - The #21–#24 runs ran on a Mac CPU and the #17–#20 references on a Colab GPU; small numeric
-  differences across hardware are possible.
+  differences across hardware are possible. The final model's step 1 ran on a Colab T4 and
+  its 3 seeds on a Kaggle T4 (Colab's free GPU quota ran out). `--deterministic` makes a run
+  repeatable on the same hardware and software, but a rerun of the same configuration on
+  another machine matched for 3 epochs and then drifted, so the 3-seed spread is the honest
+  error bar.
 - The bf16 setting is simulated (bf16 storage, fp32 optimizer state) in a custom train step,
   not native bf16 hardware training.
 - PlantVillage photos are taken on uniform backgrounds; PlantDoc has few images in some
