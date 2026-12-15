@@ -21,6 +21,13 @@ Usage:
         --run fp32=20261210-1100-modelC-ref-s42 \\
         --run bf16_rtn=20261211-0900-modelC-precision_bf16_rtn-s42 ...
 
+Several seeds (#48): repeat a label once per seed and the report gives mean ± std
+(sample std) instead, in ``freeze_seeds.csv`` / ``freeze_seeds.md``, with every run in
+``freeze_per_run.csv`` and ``freeze_per_epoch_seeds.png`` (mean line, ±1 std band):
+
+    python -m src.freeze_summary --name h1h2_seeds \\
+        --run fp32=<seed 42 run> --run fp32=<seed 43 run> --run fp32=<seed 44 run> ...
+
 Outputs go to experiments/figures/ablations/<name>/: ``freeze_summary.csv``,
 ``freeze_summary.md`` (paste-ready for the PR) and ``freeze_per_epoch.png``.
 Only validation results are read.
@@ -135,6 +142,128 @@ def write_report(runs: dict[str, str], name: str, out_root: str = ABLATIONS_DIR)
     return table
 
 
+# ----------------------------------------------------------------------------
+# Several seeds per label: mean and standard deviation (#48)
+# ----------------------------------------------------------------------------
+SEED_COLUMNS = ["val_macro_f1", "val_accuracy"] + [
+    metric + group for metric in ("freeze_rate", "update_ratio") for group in GROUPS
+]
+
+
+def seed_table(runs: dict[str, list[tuple[dict, dict]]]) -> pd.DataFrame:
+    """Mean and sample standard deviation over seeds, one row per label.
+
+    Args:
+        runs: ``{label: [(metrics, history), ...]}``, one tuple per seed.
+
+    Returns:
+        Columns ``run`` and ``n``, then ``<col>_mean`` and ``<col>_std`` for every
+        column in ``SEED_COLUMNS`` (std uses ddof=1; it is NaN when n == 1).
+    """
+    rows = []
+    for label, seeds in runs.items():
+        per_seed = freeze_table({f"{label}#{i}": run for i, run in enumerate(seeds)})
+        row = {"run": label, "n": len(seeds)}
+        for col in SEED_COLUMNS:
+            values = per_seed[col].astype(float)
+            row[f"{col}_mean"] = float(values.mean())
+            row[f"{col}_std"] = float(values.std(ddof=1)) if len(values) > 1 else float("nan")
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def seed_markdown(table: pd.DataFrame) -> str:
+    """The seed table as Markdown, ``mean ± std``, rates as percentages."""
+    cols = ["val_macro_f1", "val_accuracy", "freeze_rate", "freeze_rate_backbone",
+            "freeze_rate_head", "update_ratio_backbone", "update_ratio_head"]
+    header = ("| run | seeds | val macro-F1 | val accuracy | freeze (all) | freeze backbone"
+              " | freeze head | update ratio backbone | update ratio head |")
+    lines = [header, "|" + "---|" * (len(cols) + 2)]
+
+    def fmt(col, mean, std):
+        """``mean ± std``: percentages for freeze rates, 4 decimals otherwise."""
+        if np.isnan(mean):
+            return "–"
+        scale, spec, unit = (100, ".1f", "%") if col.startswith("freeze") else (1, ".4f", "")
+        if np.isnan(std):
+            return f"{scale * mean:{spec}}{unit}"
+        return f"{scale * mean:{spec}} ± {scale * std:{spec}}{unit}"
+
+    for _, r in table.iterrows():
+        cells = [fmt(c, r[f"{c}_mean"], r[f"{c}_std"]) for c in cols]
+        lines.append(f"| {r['run']} | {int(r['n'])} | " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def plot_freeze_seeds(runs: dict[str, list[tuple[dict, dict]]], path: str) -> str:
+    """Backbone and head freeze rate per epoch: mean line, ±1 std band, per label."""
+    fig = Figure(figsize=(11, 4))
+    for i, group in enumerate(("backbone", "head")):
+        ax = fig.add_subplot(1, 2, i + 1)
+        for label, seeds in runs.items():
+            curves = [h.get(f"freeze_rate_{group}") for _, h in seeds]
+            curves = [c for c in curves if c]
+            if not curves:
+                continue
+            n = min(len(c) for c in curves)  # EarlyStopping may end seeds at different epochs
+            values = 100 * np.asarray([c[:n] for c in curves], dtype=float)
+            mean = values.mean(axis=0)
+            epochs = np.arange(1, n + 1)
+            ax.plot(epochs, mean, marker="o", label=f"{label} (n={len(curves)})")
+            if len(curves) > 1:
+                std = values.std(axis=0, ddof=1)
+                ax.fill_between(epochs, mean - std, mean + std, alpha=0.2)
+        ax.set_title(f"{group}: updates lost to rounding (mean ± 1 std)")
+        ax.set_xlabel("epoch")
+        ax.set_ylabel("freeze rate (%)")
+        ax.set_ylim(-2, 102)
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8)
+    fig.tight_layout()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fig.savefig(path, dpi=120)
+    return path
+
+
+def write_seed_report(runs: dict[str, list[str]], name: str,
+                      out_root: str = ABLATIONS_DIR) -> pd.DataFrame:
+    """Load ``{label: [run_id_or_dir, ...]}`` and write the seed summary files.
+
+    Writes ``freeze_per_run.csv`` (one row per run, with its run ID),
+    ``freeze_seeds.csv`` and ``freeze_seeds.md`` (mean ± std per label) and
+    ``freeze_per_epoch_seeds.png`` to ``<out_root>/<name>/``.
+
+    Returns:
+        The mean ± std table.
+    """
+    loaded = {label: [load_run(resolve_run_dir(r)) for r in ids] for label, ids in runs.items()}
+    out_dir = os.path.join(out_root, name)
+    os.makedirs(out_dir, exist_ok=True)
+
+    per_run = []
+    for label, ids in runs.items():
+        for run_id, (metrics, history) in zip(ids, loaded[label]):
+            row = summarise_run(label, metrics, history)
+            row["run_id"] = os.path.basename(os.path.normpath(run_id))
+            per_run.append(row)
+    pd.DataFrame(per_run).to_csv(os.path.join(out_dir, "freeze_per_run.csv"), index=False)
+
+    table = seed_table(loaded)
+    table.to_csv(os.path.join(out_dir, "freeze_seeds.csv"), index=False)
+    with open(os.path.join(out_dir, "freeze_seeds.md"), "w", encoding="utf-8") as f:
+        f.write(seed_markdown(table))
+    plot_freeze_seeds(loaded, os.path.join(out_dir, "freeze_per_epoch_seeds.png"))
+    return table
+
+
+def group_runs(pairs: list[tuple[str, str]]) -> dict[str, list[str]]:
+    """``[(label, run), ...]`` -> ``{label: [run, ...]}``, keeping first-seen label order."""
+    grouped: dict[str, list[str]] = {}
+    for label, run in pairs:
+        grouped.setdefault(label, []).append(run)
+    return grouped
+
+
 def _label_and_run(text: str) -> tuple[str, str]:
     """Parse ``label=run_id`` from the command line."""
     label, sep, run = text.partition("=")
@@ -148,12 +277,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--run", action="append", type=_label_and_run, required=True,
-                        help="LABEL=RUN_ID (or run folder); repeat, in table order")
+                        help="LABEL=RUN_ID (or run folder); repeat, in table order. "
+                             "Repeating a label (one run per seed) gives mean ± std.")
     parser.add_argument("--name", required=True,
                         help="output folder under experiments/figures/ablations/")
     args = parser.parse_args()
-    table = write_report(dict(args.run), args.name)
-    print(summary_markdown(table))
+    grouped = group_runs(args.run)
+    if any(len(ids) > 1 for ids in grouped.values()):
+        print(seed_markdown(write_seed_report(grouped, args.name)))
+    else:
+        table = write_report({label: ids[0] for label, ids in grouped.items()}, args.name)
+        print(summary_markdown(table))
 
 
 if __name__ == "__main__":
