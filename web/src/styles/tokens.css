@@ -1,0 +1,57 @@
+:root {
+  /* Core palette (6 tokens + tonal tints) */
+  --spruce-950: #0f231a;
+  --spruce-900: #163125;
+  --spruce-800: #224737;
+  --rag-100: #f4f6f1;
+  --rag-200: #e9efe8;
+  --white: #ffffff;
+
+  --ink-900: #13221b;
+  --ink-700: #33453c;
+  --ink-600: #46584e;
+  --ink-on-dark: #f4f6f1;
+  --ink-on-dark-muted: #b4c8bc;
+
+  --leaf-700: #1b6540;
+  --leaf-800: #134d30;
+  --leaf-300: #7ad6a2;
+  --leaf-soft: #e3f1e8;
+
+  --ochre-700: #9e3c16;
+  --ochre-300: #e8a849;
+  --ochre-soft: #fbeee8;
+  --ochre-border: #d9a087;
+
+  --rule-light: #cfd9d1;
+  --rule-subtle: #e1e8e2;
+  --rule-dark: #284b3a;
+
+  /* Typography */
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing scale (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+
+  /* Layout & radii */
+  --container-max: 1120px;
+  --prose-max: 64ch;
+  --radius-control: 4px;
+  --radius-plate: 6px;
+  --nav-height: 60px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 160ms;
+  --duration-bar: 340ms;
+}

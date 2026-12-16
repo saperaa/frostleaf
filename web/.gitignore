@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.vercel/
+*.h5
+*.csv
+.DS_Store
+*.local
