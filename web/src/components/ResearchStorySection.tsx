@@ -277,7 +277,7 @@ export function ResearchStorySection({
         id: 'final',
         num: '06 / 06',
         title: 'The final deployed model',
-        body: `Our final recipe (${finalModel.name}, ${finalModel.config}) reaches ${formatScore(finalModel.val_macro_f1_mean, 4)} ± ${formatScore(finalModel.val_macro_f1_std, 4)} validation macro-F1 (${formatPercent(finalModel.val_accuracy_mean, 2)} ± ${(finalModel.val_accuracy_std * 100).toFixed(2)}% accuracy) across ${finalModel.seeds.length} seeds. The browser demo runs ${finalModel.website_model}.`,
+        body: `Our final recipe (${finalModel.name}, ${finalModel.config}) reaches ${formatScore(finalModel.val_macro_f1_mean, 4)} ± ${formatScore(finalModel.val_macro_f1_std, 4)} validation macro-F1 (${formatPercent(finalModel.val_accuracy_mean, 2)} ± ${(finalModel.val_accuracy_std * 100).toFixed(2)}% accuracy) across ${finalModel.seeds.length} seeds. The live demo runs ${finalModel.website_model}.`,
         stageTitle: 'Final 3-seed validation runs',
         headlineValue: finalModel.val_macro_f1_mean,
         headlineFormat: 'score4',

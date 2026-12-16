@@ -42,24 +42,13 @@ function frostleafDataPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), frostleafDataPlugin()],
+  server: {
+    proxy: {
+      '/api': 'http://127.0.0.1:3001',
+    },
+  },
   build: {
     target: 'es2022',
     sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('@tensorflow/tfjs-backend-webgpu')) {
-            return 'tfjs-webgpu';
-          }
-          if (id.includes('@tensorflow/tfjs-backend-wasm')) {
-            return 'tfjs-wasm';
-          }
-          if (id.includes('@tensorflow')) {
-            return 'tfjs';
-          }
-          return undefined;
-        },
-      },
-    },
   },
 });

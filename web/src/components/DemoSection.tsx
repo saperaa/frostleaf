@@ -8,16 +8,17 @@ import {
 } from 'react';
 import type { InferenceResult, ResultsData, SampleSpecimen } from '../types';
 import {
-  classifyImageElement,
+  ApiRequestError,
+  classifyImageBlob,
   computeOcclusionHeatmap,
-  ensureModelLoaded,
-  getModelState,
-  loadImageFromUrl,
+  fetchSampleBlob,
+  getServerState,
   LOW_CONFIDENCE_THRESHOLD,
-  MODEL_SIZE_MB,
-  subscribeModelState,
-  type ModelLoadSnapshot,
+  prepareImagePayload,
+  subscribeServerState,
+  warmModelServer,
   type OcclusionHeatmapResult,
+  type ServerStatusSnapshot,
 } from '../lib/inference';
 import { formatPercent, parseClassName } from '../lib/labels';
 import { useMagnetic } from '../hooks/useMotion';
@@ -37,6 +38,8 @@ interface ActivePhoto {
   groundTruthRaw?: string;
   isObjectUrl: boolean;
 }
+
+const IMAGE_FILE_EXT_RE = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
 
 function heatRgba(v: number): [number, number, number, number] {
   const t = Math.max(0, Math.min(1, v));
@@ -69,6 +72,10 @@ function heatRgba(v: number): [number, number, number, number] {
   ];
 }
 
+function formatInferenceMs(ms: number): string {
+  return ms < 10 ? ms.toFixed(1) : String(Math.round(ms));
+}
+
 export function DemoSection({
   results,
   classes,
@@ -80,21 +87,23 @@ export function DemoSection({
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const heatmapCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const stageImgRef = useRef<HTMLImageElement | null>(null);
+  const stageImgFailedRef = useRef(false);
   const activeUrlRef = useRef<string | null>(null);
-  const loadedImgRef = useRef<HTMLImageElement | null>(null);
+  const activeBlobRef = useRef<Blob | null>(null);
+  const lastSampleRef = useRef<SampleSpecimen | null>(null);
+  const lastFailedActionRef = useRef<'classify' | 'heatmap' | null>(null);
   const runIdRef = useRef(0);
 
-  const [modelSnapshot, setModelSnapshot] = useState<ModelLoadSnapshot>(() => getModelState());
+  const [serverSnapshot, setServerSnapshot] = useState<ServerStatusSnapshot>(() => getServerState());
   const {
-    status: modelStatus,
-    progress: loadProgress,
-    backend,
-    fromCache,
-    error: loadError,
-  } = modelSnapshot;
+    status: serverStatus,
+    backend: serverBackend,
+    error: serverError,
+  } = serverSnapshot;
 
   useEffect(() => {
-    return subscribeModelState(setModelSnapshot);
+    return subscribeServerState(setServerSnapshot);
   }, []);
 
   const [activePhoto, setActivePhoto] = useState<ActivePhoto | null>(null);
@@ -102,76 +111,38 @@ export function DemoSection({
   const [isDragging, setIsDragging] = useState(false);
   const [isPredicting, setIsPredicting] = useState(false);
   const [predictionError, setPredictionError] = useState<string | null>(null);
+  const [canRetryPrediction, setCanRetryPrediction] = useState(false);
   const [result, setResult] = useState<InferenceResult | null>(null);
+  const [stageImgTick, setStageImgTick] = useState(0);
 
   // Occlusion sensitivity state
   const [heatmap, setHeatmap] = useState<OcclusionHeatmapResult | null>(null);
   const [isComputingHeat, setIsComputingHeat] = useState(false);
-  const [heatProgress, setHeatProgress] = useState(0);
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [heatOpacity, setHeatOpacity] = useState(0.75);
 
   const uploadMag = useMagnetic<HTMLButtonElement>(reducedMotion);
 
-  const triggerModelLoad = useCallback(async () => {
-    return ensureModelLoaded();
-  }, []);
-
-  // Strict lazy loading: only loads TF.js + 23 MB model once the visitor scrolls into #demo or interacts.
+  // Ensure the model server starts waking if the visitor lands directly on or scrolls to #demo.
   useEffect(() => {
     const node = sectionRef.current;
     if (!node || typeof IntersectionObserver === 'undefined') return;
+    if (getServerState().status !== 'idle') return;
 
-    let started = false;
-    let observer: IntersectionObserver | null = null;
-
-    const startIfVisible = () => {
-      if (started) return;
-      const rect = node.getBoundingClientRect();
-      if (rect.top < window.innerHeight * 0.85 && rect.bottom > 0) {
-        started = true;
-        observer?.disconnect();
-        void triggerModelLoad().catch(() => {});
-      }
-    };
-
-    const attachObserver = () => {
-      if (started || observer) return;
-      observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) {
-            started = true;
-            observer?.disconnect();
-            void triggerModelLoad().catch(() => {});
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          if (getServerState().status === 'idle') {
+            void warmModelServer().catch(() => {});
           }
-        },
-        { threshold: 0.25 },
-      );
-      observer.observe(node);
-      startIfVisible();
-    };
-
-    const onScrollOrHash = () => {
-      if (window.scrollY > 140 || window.location.hash === '#demo') {
-        window.removeEventListener('scroll', onScrollOrHash);
-        window.removeEventListener('hashchange', onScrollOrHash);
-        attachObserver();
-      }
-    };
-
-    if (window.scrollY > 140 || window.location.hash === '#demo') {
-      attachObserver();
-    } else {
-      window.addEventListener('scroll', onScrollOrHash, { passive: true });
-      window.addEventListener('hashchange', onScrollOrHash);
-    }
-
-    return () => {
-      window.removeEventListener('scroll', onScrollOrHash);
-      window.removeEventListener('hashchange', onScrollOrHash);
-      observer?.disconnect();
-    };
-  }, [triggerModelLoad]);
+        }
+      },
+      { threshold: 0.15 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -203,7 +174,7 @@ export function DemoSection({
 
     const imgData = sctx.createImageData(g, g);
     for (let i = 0; i < g * g; i++) {
-      const [r, gr, b, a] = heatRgba(heatmap.normalized[i]);
+      const [r, gr, b, a] = heatRgba(heatmap.normalized[i] ?? 0);
       imgData.data[i * 4] = r;
       imgData.data[i * 4 + 1] = gr;
       imgData.data[i * 4 + 2] = b;
@@ -212,7 +183,7 @@ export function DemoSection({
     sctx.putImageData(imgData, 0, 0);
 
     // Match aspect-contained image bounding box inside the square stage
-    const img = loadedImgRef.current;
+    const img = stageImgRef.current;
     let dx = 0;
     let dy = 0;
     let dw = 320;
@@ -239,22 +210,25 @@ export function DemoSection({
     }
     ctx.drawImage(small, dx, dy, dw, dh);
     ctx.restore();
-  }, [heatmap, showHeatmap]);
+  }, [heatmap, showHeatmap, stageImgTick]);
 
-  const classifyUrl = useCallback(
-    async (photo: ActivePhoto) => {
+  const runClassification = useCallback(
+    async (blobOrPromise: Blob | Promise<Blob>, photo: ActivePhoto | null) => {
       const currentRun = ++runIdRef.current;
       setPredictionError(null);
+      setCanRetryPrediction(false);
       setHeatmap(null);
       setIsComputingHeat(false);
-      setHeatProgress(0);
       setIsPredicting(true);
+      lastFailedActionRef.current = null;
 
       try {
-        await triggerModelLoad();
-        const img = await loadImageFromUrl(photo.url);
-        loadedImgRef.current = img;
-        const inference = await classifyImageElement(img, classes, 3);
+        const rawBlob = await blobOrPromise;
+        const prepared = await prepareImagePayload(rawBlob);
+        if (currentRun !== runIdRef.current) return;
+
+        activeBlobRef.current = prepared;
+        const inference = await classifyImageBlob(prepared, 3, classes);
         if (currentRun !== runIdRef.current) return;
         setResult(inference);
       } catch (err) {
@@ -265,34 +239,52 @@ export function DemoSection({
             : 'Could not classify this image. Try another leaf photo.';
         setPredictionError(message);
         setResult(null);
+
+        const isClientInputError =
+          err instanceof ApiRequestError && (err.status === 400 || err.status === 413);
+        const imgEl = stageImgRef.current;
+        const previewBroken =
+          !photo ||
+          stageImgFailedRef.current ||
+          isClientInputError ||
+          (photo.isObjectUrl && Boolean(imgEl && imgEl.complete && imgEl.naturalWidth === 0));
+
+        if (previewBroken) {
+          activeBlobRef.current = null;
+          if (activeUrlRef.current) {
+            URL.revokeObjectURL(activeUrlRef.current);
+            activeUrlRef.current = null;
+          }
+          setActivePhoto(null);
+          lastFailedActionRef.current = null;
+          setCanRetryPrediction(false);
+        } else {
+          lastFailedActionRef.current = 'classify';
+          setCanRetryPrediction(true);
+        }
       } finally {
         if (currentRun === runIdRef.current) {
           setIsPredicting(false);
         }
       }
     },
-    [classes, triggerModelLoad],
+    [classes],
   );
 
   const handleComputeHeatmap = useCallback(async () => {
-    const img = loadedImgRef.current;
+    const blob = activeBlobRef.current;
     const top = result?.top[0];
-    if (!img || !top) return;
+    if (!blob || !top) return;
 
     const currentRun = runIdRef.current;
+    setPredictionError(null);
+    setCanRetryPrediction(false);
     setIsComputingHeat(true);
-    setHeatProgress(0);
     setShowHeatmap(true);
+    lastFailedActionRef.current = null;
 
     try {
-      const heat = await computeOcclusionHeatmap(
-        img,
-        top.index,
-        top.probability,
-        (frac) => {
-          if (currentRun === runIdRef.current) setHeatProgress(frac);
-        },
-      );
+      const heat = await computeOcclusionHeatmap(blob, top.index);
       if (currentRun !== runIdRef.current) return;
       setHeatmap(heat);
     } catch (err) {
@@ -300,6 +292,8 @@ export function DemoSection({
       setPredictionError(
         err instanceof Error ? err.message : 'Could not compute occlusion heatmap.',
       );
+      lastFailedActionRef.current = 'heatmap';
+      setCanRetryPrediction(true);
     } finally {
       if (currentRun === runIdRef.current) {
         setIsComputingHeat(false);
@@ -313,6 +307,7 @@ export function DemoSection({
         URL.revokeObjectURL(activeUrlRef.current);
         activeUrlRef.current = null;
       }
+      stageImgFailedRef.current = false;
       const parsed = parseClassName(sample.label);
       const nextPhoto: ActivePhoto = {
         url: sample.file,
@@ -321,23 +316,37 @@ export function DemoSection({
         groundTruthRaw: sample.label,
         isObjectUrl: false,
       };
+      lastSampleRef.current = sample;
       setSelectedSampleId(sample.id);
       setActivePhoto(nextPhoto);
-      void classifyUrl(nextPhoto);
+      void runClassification(fetchSampleBlob(sample.file), nextPhoto);
     },
-    [classifyUrl],
+    [runClassification],
   );
 
   const handleFile = useCallback(
     (file: File | undefined | null) => {
       if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        setPredictionError('Select an image file (JPEG, PNG, or WebP) of a single leaf.');
-        return;
-      }
       if (activeUrlRef.current) {
         URL.revokeObjectURL(activeUrlRef.current);
+        activeUrlRef.current = null;
       }
+      stageImgFailedRef.current = false;
+      lastSampleRef.current = null;
+      setSelectedSampleId(null);
+
+      const looksLikeImage =
+        file.type.startsWith('image/') || (!file.type && IMAGE_FILE_EXT_RE.test(file.name));
+
+      if (!looksLikeImage) {
+        activeBlobRef.current = null;
+        setActivePhoto(null);
+        setResult(null);
+        setHeatmap(null);
+        void runClassification(file, null);
+        return;
+      }
+
       const objectUrl = URL.createObjectURL(file);
       activeUrlRef.current = objectUrl;
 
@@ -347,12 +356,29 @@ export function DemoSection({
         sourceName: file.name,
         isObjectUrl: true,
       };
-      setSelectedSampleId(null);
       setActivePhoto(nextPhoto);
-      void classifyUrl(nextPhoto);
+      void runClassification(file, nextPhoto);
     },
-    [classifyUrl],
+    [runClassification],
   );
+
+  const handleRetry = useCallback(async () => {
+    if (lastFailedActionRef.current === 'heatmap' && result && activeBlobRef.current) {
+      await handleComputeHeatmap();
+      return;
+    }
+    if (lastFailedActionRef.current === 'classify') {
+      if (activeBlobRef.current && activePhoto) {
+        await runClassification(activeBlobRef.current, activePhoto);
+        return;
+      }
+      if (lastSampleRef.current) {
+        handleSampleClick(lastSampleRef.current);
+        return;
+      }
+    }
+    await warmModelServer(true).catch(() => {});
+  }, [activePhoto, handleComputeHeatmap, handleSampleClick, result, runClassification]);
 
   const onFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     handleFile(e.target.files?.[0]);
@@ -365,7 +391,6 @@ export function DemoSection({
     handleFile(e.dataTransfer.files?.[0]);
   };
 
-  const downloadedMb = (loadProgress * MODEL_SIZE_MB).toFixed(1);
   const groundTruth = activePhoto?.groundTruthRaw
     ? parseClassName(activePhoto.groundTruthRaw)
     : null;
@@ -382,13 +407,13 @@ export function DemoSection({
     >
       <div className="container">
         <div className="section-header">
-          <p className="section-kicker">On-device TensorFlow.js inference &amp; explainability</p>
+          <p className="section-kicker">Server-side ResNet-50 inference &amp; explainability</p>
           <h2 id="demo-heading" className="section-title">
             Try the model and see where it looks
           </h2>
           <p className="section-lead">
             Drop a single leaf photo, open your phone camera, or click any of six PlantVillage
-            validation specimens. After classifying, run live browser{' '}
+            validation specimens. After classifying, run{' '}
             <strong>occlusion sensitivity</strong> to inspect which leaf regions drive the
             prediction.
           </p>
@@ -410,9 +435,14 @@ export function DemoSection({
                 {activePhoto ? (
                   <>
                     <img
+                      ref={stageImgRef}
                       src={activePhoto.url}
                       alt={activePhoto.alt}
                       className="demo-stage-img"
+                      onLoad={() => setStageImgTick((n) => n + 1)}
+                      onError={() => {
+                        stageImgFailedRef.current = true;
+                      }}
                     />
                     <canvas
                       ref={heatmapCanvasRef}
@@ -528,66 +558,36 @@ export function DemoSection({
                 <span className="status-indicator">
                   <span
                     className={`status-dot ${
-                      modelStatus === 'ready'
+                      serverStatus === 'ready'
                         ? 'status-dot--ready'
-                        : modelStatus === 'loading' || modelStatus === 'warming'
+                        : serverStatus === 'waking'
                           ? 'status-dot--loading'
                           : ''
                     }`}
                     aria-hidden="true"
                   />
-                  {modelStatus === 'idle' && 'Model preloads during idle time or on demand'}
-                  {modelStatus === 'loading' && 'Loading browser model'}
-                  {modelStatus === 'warming' && `Warming up ${backend || 'browser'} runtime`}
-                  {modelStatus === 'ready' &&
-                    `Model ready (${backend}${fromCache ? ', cached' : ''})`}
-                  {modelStatus === 'error' && 'Model failed to load'}
+                  {serverStatus === 'idle' && 'Waking up the model server…'}
+                  {serverStatus === 'waking' && 'Waking up the model server…'}
+                  {serverStatus === 'ready' && 'Model server ready'}
+                  {serverStatus === 'error' && 'Model server unavailable'}
                 </span>
                 <span className="tabular" style={{ color: 'var(--ink-muted)' }}>
-                  {modelStatus === 'loading'
-                    ? `${downloadedMb} / ${MODEL_SIZE_MB}.0 MB (${Math.round(loadProgress * 100)}%)`
-                    : fromCache && modelStatus === 'ready'
-                      ? 'IndexedDB cache'
-                      : `${MODEL_SIZE_MB} MB uint8`}
+                  {serverBackend || 'Vercel (WASM)'}
                 </span>
               </div>
 
-              {(modelStatus === 'loading' || modelStatus === 'warming') && (
+              {serverError && !predictionError && (
                 <div
-                  className="progress-track"
-                  role="progressbar"
-                  aria-label="Model download progress"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(loadProgress * 100)}
+                  className="demo-error"
+                  role="alert"
+                  style={{ marginTop: 'var(--s3)', marginBottom: 0 }}
                 >
-                  <div
-                    className="progress-fill"
-                    style={{ width: `${Math.max(4, Math.round(loadProgress * 100))}%` }}
-                  />
-                </div>
-              )}
-
-              {modelStatus === 'idle' && (
-                <div style={{ marginTop: 'var(--s2)' }}>
-                  <button
-                    type="button"
-                    className="btn btn--outline btn--sm"
-                    onClick={() => void triggerModelLoad()}
-                  >
-                    Preload model ({MODEL_SIZE_MB} MB)
-                  </button>
-                </div>
-              )}
-
-              {loadError && (
-                <div className="demo-error" role="alert" style={{ marginTop: 'var(--s3)' }}>
-                  {loadError}{' '}
+                  <span>{serverError}</span>
                   <button
                     type="button"
                     className="btn btn--outline btn--sm"
                     style={{ marginLeft: 'var(--s2)' }}
-                    onClick={() => void triggerModelLoad()}
+                    onClick={() => void handleRetry()}
                   >
                     Retry
                   </button>
@@ -595,30 +595,38 @@ export function DemoSection({
               )}
             </div>
 
-            {predictionError && (
+            {predictionError && !isPredicting && (
               <div className="demo-error" role="alert">
-                {predictionError}
+                <span>{predictionError}</span>
+                {canRetryPrediction && (
+                  <button
+                    type="button"
+                    className="btn btn--outline btn--sm"
+                    style={{ marginLeft: 'var(--s2)' }}
+                    onClick={() => void handleRetry()}
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             )}
 
-            {!activePhoto && !predictionError && (
+            {!activePhoto && !isPredicting && !predictionError && (
               <div style={{ paddingBlock: 'var(--s8)', color: 'var(--ink-muted)' }}>
                 <p style={{ margin: '0 0 var(--s2)', fontWeight: 500, color: 'var(--ink)' }}>
                   Select a leaf to inspect
                 </p>
                 <p style={{ margin: 0, fontSize: '0.9375rem', maxWidth: '46ch' }}>
                   Click one of the six validation leaves or upload your own leaf photo to see
-                  top-3 confidence bars and compute a live browser occlusion sensitivity map.
+                  top-3 confidence bars and compute an occlusion sensitivity map.
                 </p>
               </div>
             )}
 
-            {activePhoto && isPredicting && (
+            {isPredicting && (
               <div style={{ paddingBlock: 'var(--s8)', color: 'var(--ink-secondary)' }}>
                 <p style={{ margin: 0, fontWeight: 500 }}>
-                  {modelStatus === 'ready'
-                    ? 'Scanning leaf specimen…'
-                    : 'Downloading 23 MB model and warming up…'}
+                  {serverStatus === 'ready' ? 'Classifying…' : 'Waking up the model server…'}
                 </p>
               </div>
             )}
@@ -705,11 +713,11 @@ export function DemoSection({
                   ))}
                 </ol>
 
-                {/* Browser Occlusion Sensitivity Heatmap Control */}
+                {/* Server Occlusion Sensitivity Heatmap Control */}
                 <div className="occlusion-box">
                   <div className="occlusion-head">
                     <div>
-                      <h4 className="occlusion-title">Occlusion sensitivity (in your browser)</h4>
+                      <h4 className="occlusion-title">Occlusion sensitivity</h4>
                       <p className="occlusion-sub">
                         Slides a 32×32 grey patch at stride 16 (81 patches in 3 batched passes) and
                         measures the drop in the top class&apos;s pre-softmax logit, normalized to
@@ -724,9 +732,7 @@ export function DemoSection({
                           disabled={isComputingHeat}
                           onClick={() => void handleComputeHeatmap()}
                         >
-                          {isComputingHeat
-                            ? `Scanning (${Math.round(heatProgress * 100)}%)…`
-                            : 'Where the model looks'}
+                          {isComputingHeat ? 'Computing heatmap…' : 'Where the model looks'}
                         </button>
                       ) : (
                         <button
@@ -740,22 +746,6 @@ export function DemoSection({
                       )}
                     </div>
                   </div>
-
-                  {isComputingHeat && (
-                    <div
-                      className="progress-track"
-                      role="progressbar"
-                      aria-label="Occlusion sensitivity progress"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={Math.round(heatProgress * 100)}
-                    >
-                      <div
-                        className="progress-fill"
-                        style={{ width: `${Math.max(8, Math.round(heatProgress * 100))}%` }}
-                      />
-                    </div>
-                  )}
 
                   {heatmap && (
                     <>
@@ -795,10 +785,10 @@ export function DemoSection({
 
                 <div className="inference-meta tabular">
                   <span>
-                    Inference: <strong>{result.inferenceMs.toFixed(1)} ms</strong>
+                    Inference: <strong>{formatInferenceMs(result.inferenceMs)} ms</strong>
                   </span>
                   <span>
-                    Backend: <strong>{result.backend}</strong>
+                    Server: <strong>{result.backend}</strong>
                   </span>
                   <span>
                     Input:{' '}
@@ -834,8 +824,7 @@ export function DemoSection({
                 />
               </svg>
               <span>
-                All classification and occlusion sensitivity runs locally in your browser. Photos
-                never leave your device.
+                Photos are sent to the FrostLeaf server on Vercel, classified, and not stored.
               </span>
             </p>
           </div>

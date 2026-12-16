@@ -44,7 +44,7 @@ export function Footer({ results }: FooterProps) {
 
         <div className="footer-bottom">
           <span>AIE231 Neural Networks, Alamein International University</span>
-          <span>Zero cookies, zero tracking, 100% on-device browser inference.</span>
+          <span>Zero cookies, zero tracking; photos are sent to Vercel for classification and not stored.</span>
         </div>
       </div>
     </footer>

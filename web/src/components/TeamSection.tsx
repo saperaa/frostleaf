@@ -9,7 +9,7 @@ interface TeamSectionProps {
 
 const BUILT_BY_MEMBER: Record<string, string> = {
   'Mohamed Alaa':
-    'Training pipeline (src/train.py), EDA & classical baselines, 3-seed final runs, and browser deployment.',
+    'Training pipeline (src/train.py), EDA & classical baselines, 3-seed final runs, and web deployment.',
   'Ahmed Yasser':
     'Models A, B, and C (src/models.py), pure-bf16 rounding & stochastic rounding (src/precision.py), and 3-seed H1/H2.',
   'Mohamed Mostafa':
@@ -37,7 +37,7 @@ export function TeamSection({ results, reducedMotion, isActiveSlide }: TeamSecti
           </h2>
           <p className="section-lead">
             Five engineers splitting data integrity, precision architecture, experimentation,
-            evaluation, and browser deployment.
+            evaluation, and web deployment.
           </p>
         </div>
 

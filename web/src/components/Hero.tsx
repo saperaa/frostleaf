@@ -238,7 +238,7 @@ export function Hero({
                     {dataset.classes} classes
                   </span>
                   <span className="hero-ann-meta mono">
-                    {dataset.image_size}×{dataset.image_size} RGB, on-device
+                    {dataset.image_size}×{dataset.image_size} RGB, ResNet-50
                   </span>
                 </div>
               </li>
@@ -247,8 +247,8 @@ export function Hero({
 
           <div className="hero-body-block">
             <p className="hero-subtitle">
-              FrostLeaf identifies {dataset.classes} crop diseases from a single leaf photo right in
-              your browser — and shows why pure-<span className="mono">bf16</span> weight storage
+              FrostLeaf identifies {dataset.classes} crop diseases from a single leaf photo — and
+              shows why pure-<span className="mono">bf16</span> weight storage
               silently discards {formatPercent(threeSeeds.bf16_rtn.updates_lost_backbone, 1)} of
               fine-tuning updates until stochastic rounding thaws them back to life.
             </p>

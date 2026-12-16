@@ -252,7 +252,7 @@ export function ResultsSection({ results, isActiveSlide }: ResultsSectionProps) 
             </div>
             <figcaption className="figure-caption">
               <span className="figure-label">Table 1.</span>
-              {finalModel.name} (<span className="mono">{finalModel.config}</span>). Browser
+              {finalModel.name} (<span className="mono">{finalModel.config}</span>). Live
               classifier runs {finalModel.website_model}.
             </figcaption>
           </figure>

@@ -111,8 +111,10 @@ export interface PredictionItem {
 export interface InferenceResult {
   top: PredictionItem[];
   inferenceMs: number;
+  preprocessMs?: number;
   backend: string;
+  coldStart?: boolean;
   isLowConfidence: boolean;
 }
 
-export type ModelStatus = 'idle' | 'loading' | 'warming' | 'ready' | 'error';
+export type ModelStatus = 'idle' | 'waking' | 'ready' | 'error';

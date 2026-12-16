@@ -34,7 +34,7 @@
   "val_macro_f1_std": 0.003,
   "val_accuracy_mean": 0.9873,
   "val_accuracy_std": 0.0015,
-  "website_model": "seed 42, TensorFlow.js graph model, uint8-quantized weights (23 MB)"
+  "website_model": "seed 42, uint8-quantized ResNet-50 graph model on Vercel (WASM)"
  },
  "models_vs_baselines": [
   {

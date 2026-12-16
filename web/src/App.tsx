@@ -9,7 +9,7 @@ import { ResultsSection } from './components/ResultsSection';
 import { TeamSection } from './components/TeamSection';
 import { Footer } from './components/Footer';
 import { useReducedMotion } from './hooks/useMotion';
-import { scheduleIdleModelWarmup } from './lib/inference';
+import { warmModelServer } from './lib/inference';
 
 const Bf16Simulator = lazy(() => import('./components/Bf16Simulator'));
 
@@ -33,9 +33,51 @@ export function App() {
 
   const reducedMotion = useReducedMotion();
 
-  // Quietly pre-download (or restore from IndexedDB) and warm up the browser model during idle time after hero paint.
+  // Quietly wake the Vercel model server after hero paint without hurting initial load metrics.
   useEffect(() => {
-    return scheduleIdleModelWarmup();
+    let cancelled = false;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const wake = () => {
+      idleId = null;
+      timerId = null;
+      if (!cancelled) {
+        void warmModelServer().catch(() => {});
+      }
+    };
+
+    const enqueue = () => {
+      if (cancelled) return;
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (cancelled) return;
+          if (typeof w.requestIdleCallback === 'function') {
+            idleId = w.requestIdleCallback(wake, { timeout: 2000 });
+          } else {
+            timerId = window.setTimeout(wake, 350);
+          }
+        });
+      });
+    };
+
+    if (document.readyState === 'complete') {
+      enqueue();
+    } else {
+      window.addEventListener('load', enqueue, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('load', enqueue);
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (idleId !== null) w.cancelIdleCallback?.(idleId);
+    };
   }, []);
 
   // Mount the 2,000-weight simulator chunk lazily once scrolled near #simulator or in presentation mode.
