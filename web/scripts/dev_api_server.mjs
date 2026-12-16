@@ -46,17 +46,24 @@ async function compileApi() {
     sourcemap: 'inline',
   });
 
-  const [healthMod, predictMod, occlusionMod] = await Promise.all([
+  const [healthMod, predictMod, occlusionMod, ...rowMods] = await Promise.all([
     import(pathToFileURL(path.join(CACHE_DIR, 'health.js')).href),
     import(pathToFileURL(path.join(CACHE_DIR, 'predict.js')).href),
-    import(pathToFileURL(path.join(CACHE_DIR, 'occlusion.js')).href),
+    import(pathToFileURL(path.join(CACHE_DIR, '_lib', 'occlusion-handler.js')).href),
+    ...Array.from({ length: 9 }, (_, r) =>
+      import(pathToFileURL(path.join(CACHE_DIR, `occlusion-r${r}.js`)).href),
+    ),
   ]);
 
-  return new Map([
+  const routes = new Map([
     ['/api/health', healthMod],
     ['/api/predict', predictMod],
     ['/api/occlusion', occlusionMod],
   ]);
+  for (let r = 0; r < 9; r++) {
+    routes.set(`/api/occlusion-r${r}`, rowMods[r]);
+  }
+  return routes;
 }
 
 function toWebRequest(req) {

@@ -1,4 +1,4 @@
-import { NUM_CLASSES } from './_lib/classes.js';
+import { NUM_CLASSES } from './classes.js';
 import {
   ERR_DECODE_FAILED,
   jsonResponse,
@@ -7,12 +7,12 @@ import {
   parseOptionalBaseProb,
   parseTargetClassIndex,
   readImageBuffer,
-} from './_lib/http.js';
+} from './http.js';
 import {
   ImageDecodeError,
   computeOcclusion,
   computeOcclusionRow,
-} from './_lib/model.js';
+} from './model.js';
 
 export const config = {
   maxDuration: 60,

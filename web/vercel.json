@@ -2,13 +2,58 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "fluid": false,
   "functions": {
     "api/**/*.ts": {
       "maxDuration": 60,
       "includeFiles": "{model/**,node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm}"
     }
   },
+  "rewrites": [
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "1" }],
+      "destination": "/api/occlusion-r1"
+    },
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "2" }],
+      "destination": "/api/occlusion-r2"
+    },
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "3" }],
+      "destination": "/api/occlusion-r3"
+    },
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "4" }],
+      "destination": "/api/occlusion-r4"
+    },
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "5" }],
+      "destination": "/api/occlusion-r5"
+    },
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "6" }],
+      "destination": "/api/occlusion-r6"
+    },
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "7" }],
+      "destination": "/api/occlusion-r7"
+    },
+    {
+      "source": "/api/occlusion",
+      "has": [{ "type": "query", "key": "row", "value": "8" }],
+      "destination": "/api/occlusion-r8"
+    },
+    {
+      "source": "/api/occlusion",
+      "destination": "/api/occlusion-r0"
+    }
+  ],
   "headers": [
     {
       "source": "/samples/(.*)",

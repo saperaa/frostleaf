@@ -596,11 +596,19 @@ export async function getHealth(): Promise<HealthResult> {
   };
 }
 
-export async function predictImage(buf: Buffer): Promise<PredictResult> {
-  const decoded = await decodeImageToRgb(buf);
+async function decodeAndLoadModel(
+  buf: Buffer,
+  options?: { skipWarmup?: boolean },
+): Promise<[DecodedRgb, LoadedState]> {
+  const statePromise = ensureModelLoaded(options);
+  // Prevent unhandled rejection if decodeImageToRgb fails first on a corrupt file.
+  statePromise.catch(() => {});
+  return Promise.all([decodeImageToRgb(buf), statePromise]);
+}
 
+export async function predictImage(buf: Buffer): Promise<PredictResult> {
   const hadToLoad = !modelLoaded;
-  const { model } = await ensureModelLoaded();
+  const [decoded, { model }] = await decodeAndLoadModel(buf);
   const coldStart = hadToLoad && !coldStartReported;
   if (coldStart) {
     coldStartReported = true;
@@ -680,8 +688,7 @@ export async function computeOcclusion(
   buf: Buffer,
   targetClassIndex?: number,
 ): Promise<OcclusionResult> {
-  const decoded = await decodeImageToRgb(buf);
-  const { model } = await ensureModelLoaded();
+  const [decoded, { model }] = await decodeAndLoadModel(buf);
 
   const tWork0 = performance.now();
   const patchSize = OCCLUSION_PATCH_SIZE;
@@ -849,10 +856,10 @@ export async function computeOcclusionRow(
     throw new RangeError(`Invalid occlusion row: ${String(row)}`);
   }
 
-  const decoded = await decodeImageToRgb(buf);
-  // Skip dummy [1, 160, 160, 3] warmup on cold parallel row instances since
-  // this request immediately executes the real [9, 160, 160, 3] batch.
-  const { model } = await ensureModelLoaded({ skipWarmup: true });
+  // Overlap image decoding with model loading on cold starts, and skip dummy
+  // [1, 160, 160, 3] warmup on cold parallel row instances since this request
+  // immediately executes the real [9, 160, 160, 3] batch.
+  const [decoded, { model }] = await decodeAndLoadModel(buf, { skipWarmup: true });
 
   const tWork0 = performance.now();
   const pixelsPerImage = INPUT_SIZE * INPUT_SIZE * 3;
