@@ -1,0 +1,56 @@
+[
+  {
+    "id": "tomato_late_blight",
+    "file": "/samples/tomato_late_blight.jpg",
+    "label": "Tomato___Late_blight",
+    "leaf_id": "fallback_GHLB2 Leaf 8909",
+    "split": "validation",
+    "width": 320,
+    "height": 320
+  },
+  {
+    "id": "apple_cedar_apple_rust",
+    "file": "/samples/apple_cedar_apple_rust.jpg",
+    "label": "Apple___Cedar_apple_rust",
+    "leaf_id": "Apple___Cedar_apple_rust:::45.0",
+    "split": "validation",
+    "width": 320,
+    "height": 320
+  },
+  {
+    "id": "corn_maize_common_rust",
+    "file": "/samples/corn_maize_common_rust.jpg",
+    "label": "Corn_(maize)___Common_rust_",
+    "leaf_id": "fallback_RS_Rust 2319",
+    "split": "validation",
+    "width": 320,
+    "height": 320
+  },
+  {
+    "id": "potato_early_blight",
+    "file": "/samples/potato_early_blight.jpg",
+    "label": "Potato___Early_blight",
+    "leaf_id": "Potato___Early_blight:::154.0",
+    "split": "validation",
+    "width": 320,
+    "height": 320
+  },
+  {
+    "id": "grape_black_rot",
+    "file": "/samples/grape_black_rot.jpg",
+    "label": "Grape___Black_rot",
+    "leaf_id": "Grape___Black_rot:::277.0",
+    "split": "validation",
+    "width": 320,
+    "height": 320
+  },
+  {
+    "id": "strawberry_healthy",
+    "file": "/samples/strawberry_healthy.jpg",
+    "label": "Strawberry___healthy",
+    "leaf_id": "Strawberry___healthy:::87.0",
+    "split": "validation",
+    "width": 320,
+    "height": 320
+  }
+]
