@@ -4,15 +4,15 @@ import { formatPercent, formatScore, parseClassName } from '../lib/labels';
 
 interface ResultsSectionProps {
   results: ResultsData;
+  isActiveSlide: boolean;
 }
 
 type ComparisonMetric = 'val_macro_f1' | 'val_accuracy';
-type ClassSort = 'weakest' | 'strongest' | 'crop' | 'support';
+type TileFilter = 'all' | 'weakest' | 'perfect';
 
-export function ResultsSection({ results }: ResultsSectionProps) {
+export function ResultsSection({ results, isActiveSlide }: ResultsSectionProps) {
   const [barMetric, setBarMetric] = useState<ComparisonMetric>('val_macro_f1');
-  const [sortBy, setSortBy] = useState<ClassSort>('weakest');
-  const [cropFilter, setCropFilter] = useState<string>('all');
+  const [tileFilter, setTileFilter] = useState<TileFilter>('all');
 
   const { models_vs_baselines: models, final_model: finalModel, per_class_val_seed42 } = results;
 
@@ -30,36 +30,40 @@ export function ResultsSection({ results }: ResultsSectionProps) {
     return new Set(sorted.slice(0, 5).map((item) => item.raw));
   }, [perClassEntries]);
 
-  const crops = useMemo(() => {
-    return Array.from(new Set(perClassEntries.map((item) => item.parsed.crop))).sort();
+  const defaultSelected = useMemo(() => {
+    const sorted = [...perClassEntries].sort((a, b) => a.f1 - b.f1);
+    return sorted[0]?.raw ?? '';
   }, [perClassEntries]);
 
-  const classSummary = useMemo(() => {
-    const sortedByF1 = [...perClassEntries].sort((a, b) => a.f1 - b.f1);
-    const minItem = sortedByF1[0];
-    const medianItem = sortedByF1[Math.floor(sortedByF1.length / 2)];
-    const perfectCount = sortedByF1.filter((item) => item.f1 >= 0.9999).length;
-    return { minItem, medianItem, perfectCount };
-  }, [perClassEntries]);
+  const [inspectedRaw, setInspectedRaw] = useState<string>(defaultSelected);
+  const inspected = perClassEntries.find((e) => e.raw === inspectedRaw) ?? perClassEntries[0];
 
-  const visibleClasses = useMemo(() => {
-    const filtered =
-      cropFilter === 'all'
-        ? perClassEntries
-        : perClassEntries.filter((item) => item.parsed.crop === cropFilter);
+  const groupedByCrop = useMemo(() => {
+    const map = new Map<string, typeof perClassEntries>();
+    for (const entry of perClassEntries) {
+      if (tileFilter === 'weakest' && !weakestFiveSet.has(entry.raw)) continue;
+      if (tileFilter === 'perfect' && entry.f1 < 0.9999) continue;
+      const list = map.get(entry.parsed.crop) ?? [];
+      list.push(entry);
+      map.set(entry.parsed.crop, list);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([crop, items]) => ({
+        crop,
+        items: items.sort((a, b) => a.f1 - b.f1),
+      }));
+  }, [perClassEntries, tileFilter, weakestFiveSet]);
 
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'weakest') return a.f1 - b.f1 || a.raw.localeCompare(b.raw);
-      if (sortBy === 'strongest') return b.f1 - a.f1 || a.raw.localeCompare(b.raw);
-      if (sortBy === 'support') return b.support - a.support || a.raw.localeCompare(b.raw);
-      return a.parsed.fullLabel.localeCompare(b.parsed.fullLabel);
-    });
-  }, [perClassEntries, cropFilter, sortBy]);
+  const perfectCount = useMemo(
+    () => perClassEntries.filter((e) => e.f1 >= 0.9999).length,
+    [perClassEntries],
+  );
 
-  // SVG bar chart geometry
+  // Horizontal SVG bar chart geometry
   const labelWidth = 232;
-  const chartPlotWidth = 340;
-  const valueWidth = 62;
+  const chartPlotWidth = 334;
+  const valueWidth = 64;
   const svgWidth = labelWidth + chartPlotWidth + valueWidth;
   const rowHeight = 42;
   const topPad = 14;
@@ -68,25 +72,30 @@ export function ResultsSection({ results }: ResultsSectionProps) {
   const ticks = [0, 0.25, 0.5, 0.75, 1.0];
 
   return (
-    <section id="results" className="section section--paper" aria-labelledby="results-heading">
+    <section
+      id="results"
+      className={`section section--alt slide-section ${isActiveSlide ? 'is-active-slide' : ''}`}
+      aria-labelledby="results-heading"
+    >
       <div className="container">
         <div className="section-header">
+          <p className="section-kicker">Interactive validation results explorer</p>
           <h2 id="results-heading" className="section-title">
-            Validation results
+            Every baseline, seed, and crop class
           </h2>
           <p className="section-lead">
-            Because rare crop diseases matter as much as common ones, every model decision is
-            judged by macro-F1 on the {results.dataset.val_images.toLocaleString()}-image
-            leaf-grouped validation split.
+            Inspect how each architecture climbs above classical baselines, compare all three
+            final seeds, and hover or focus any of the {perClassEntries.length} crop-disease tiles
+            below to see its validation support and F1 score.
           </p>
         </div>
 
         <div className="results-top-grid">
-          {/* Figure 2: Models vs Baselines */}
+          {/* Models vs Baselines Chart */}
           <figure className="plate figure-block">
             <div className="plate-toolbar">
               <h3 className="plate-heading">Models vs. baselines</h3>
-              <div className="segmented-control" role="group" aria-label="Chart metric">
+              <div className="segmented" role="group" aria-label="Comparison metric">
                 <button
                   type="button"
                   className="segmented-btn"
@@ -121,7 +130,7 @@ export function ResultsSection({ results }: ResultsSectionProps) {
                       y1={topPad - 4}
                       x2={x}
                       y2={svgHeight - bottomPad + 4}
-                      stroke={tick === 0 ? '#9EB0A3' : '#E1E8E2'}
+                      stroke={tick === 0 ? 'var(--border-strong)' : 'var(--border)'}
                       strokeWidth="1"
                     />
                     <text
@@ -129,7 +138,7 @@ export function ResultsSection({ results }: ResultsSectionProps) {
                       y={svgHeight - 8}
                       textAnchor="middle"
                       fontSize="11.5"
-                      fill="#46584E"
+                      fill="var(--ink-muted)"
                       fontFamily="IBM Plex Sans, sans-serif"
                     >
                       {barMetric === 'val_accuracy' ? `${Math.round(tick * 100)}%` : tick.toFixed(2)}
@@ -143,8 +152,8 @@ export function ResultsSection({ results }: ResultsSectionProps) {
                 const y = topPad + idx * rowHeight;
                 const isFinal = row.model.startsWith('Final');
                 const isBaseline = idx < 2;
-                const barW = Math.max(2, value * chartPlotWidth);
-                const fill = isFinal ? '#1B6540' : isBaseline ? '#9BA9A0' : '#4E7B63';
+                const barW = Math.max(3, value * chartPlotWidth);
+                const fill = isFinal ? 'var(--leaf)' : isBaseline ? 'var(--bar-muted)' : 'var(--bar-mid)';
 
                 return (
                   <g key={row.model}>
@@ -154,17 +163,18 @@ export function ResultsSection({ results }: ResultsSectionProps) {
                       textAnchor="end"
                       fontSize="12.5"
                       fontWeight={isFinal ? '600' : '400'}
-                      fill={isFinal ? '#13221B' : '#33453C'}
+                      fill={isFinal ? 'var(--ink)' : 'var(--ink-secondary)'}
                       fontFamily="IBM Plex Sans, sans-serif"
                     >
                       {row.model}
                     </text>
                     <rect
+                      className="morph-bar"
                       x={labelWidth}
                       y={y + 7}
                       width={barW}
                       height={22}
-                      rx={2}
+                      rx={3}
                       fill={fill}
                     />
                     <text
@@ -172,7 +182,7 @@ export function ResultsSection({ results }: ResultsSectionProps) {
                       y={y + 22}
                       fontSize="12.5"
                       fontWeight={isFinal ? '600' : '500'}
-                      fill={isFinal ? '#1B6540' : '#13221B'}
+                      fill={isFinal ? 'var(--leaf)' : 'var(--ink)'}
                       fontFamily="IBM Plex Sans, sans-serif"
                       style={{ fontVariantNumeric: 'tabular-nums' }}
                     >
@@ -186,18 +196,17 @@ export function ResultsSection({ results }: ResultsSectionProps) {
             </svg>
 
             <figcaption className="figure-caption">
-              <span className="figure-label">Figure 2.</span>
-              Validation {barMetric === 'val_macro_f1' ? 'macro-F1' : 'accuracy'} from the
-              majority-class floor ({formatScore(models[0].val_macro_f1, 3)}) and pixel-level
-              logistic regression ({formatScore(models[1].val_macro_f1, 3)}) through our three
-              neural architectures to the final {finalModel.seeds.length}-seed recipe (
-              {formatScore(finalModel.val_macro_f1_mean, 4)}).
+              <span className="figure-label">Figure 1.</span>
+              Validation {barMetric === 'val_macro_f1' ? 'macro-F1' : 'accuracy'} from majority
+              class ({formatScore(models[0].val_macro_f1, 3)}) and logistic regression (
+              {formatScore(models[1].val_macro_f1, 3)}) through our final {finalModel.seeds.length}
+              -seed ResNet-50 ({formatScore(finalModel.val_macro_f1_mean, 4)}).
             </figcaption>
           </figure>
 
-          {/* Table 1: Final Model 3-Seed Table */}
+          {/* Final 3-Seed Table */}
           <figure className="plate figure-block">
-            <h3 className="plate-heading" style={{ marginBottom: 'var(--space-4)' }}>
+            <h3 className="plate-heading" style={{ marginBottom: 'var(--s4)' }}>
               Final model ({finalModel.seeds.length} seeds)
             </h3>
             <div className="table-wrap">
@@ -241,108 +250,123 @@ export function ResultsSection({ results }: ResultsSectionProps) {
                 </tfoot>
               </table>
             </div>
-
             <figcaption className="figure-caption">
               <span className="figure-label">Table 1.</span>
-              {finalModel.name} (<span className="mono">{finalModel.config}</span>). Browser demo
-              runs {finalModel.website_model}.
+              {finalModel.name} (<span className="mono">{finalModel.config}</span>). Browser
+              classifier runs {finalModel.website_model}.
             </figcaption>
           </figure>
         </div>
 
-        {/* Figure 3: Per-class F1 (38 classes) */}
-        <figure className="plate figure-block" style={{ marginTop: 'var(--space-6)' }}>
+        {/* 38-Tile Crop-Grouped Per-Class Matrix */}
+        <figure className="plate figure-block" style={{ marginTop: 'var(--s6)' }}>
           <div className="plate-toolbar">
-            <div>
-              <h3 className="plate-heading">
-                Per-class validation F1 ({perClassEntries.length} classes, seed{' '}
-                {finalModel.seeds[0]?.seed})
-              </h3>
-            </div>
-            <div className="per-class-controls">
-              <label htmlFor="class-sort-select" className="sr-only">
-                Sort classes
-              </label>
-              <select
-                id="class-sort-select"
-                className="control-select"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as ClassSort)}
+            <h3 className="plate-heading">
+              Per-class F1 by crop ({perClassEntries.length} tiles, seed {finalModel.seeds[0]?.seed})
+            </h3>
+            <div className="segmented" role="group" aria-label="Filter class tiles">
+              <button
+                type="button"
+                className="segmented-btn"
+                aria-pressed={tileFilter === 'all'}
+                onClick={() => setTileFilter('all')}
               >
-                <option value="weakest">Sort: weakest F1 first</option>
-                <option value="strongest">Sort: strongest F1 first</option>
-                <option value="crop">Sort: crop name (A–Z)</option>
-                <option value="support">Sort: validation count</option>
-              </select>
-
-              <label htmlFor="crop-filter-select" className="sr-only">
-                Filter by crop
-              </label>
-              <select
-                id="crop-filter-select"
-                className="control-select"
-                value={cropFilter}
-                onChange={(e) => setCropFilter(e.target.value)}
+                All ({perClassEntries.length})
+              </button>
+              <button
+                type="button"
+                className="segmented-btn"
+                aria-pressed={tileFilter === 'weakest'}
+                onClick={() => setTileFilter('weakest')}
               >
-                <option value="all">All {crops.length} crops</option>
-                {crops.map((crop) => (
-                  <option key={crop} value={crop}>
-                    {crop}
-                  </option>
-                ))}
-              </select>
+                5 weakest
+              </button>
+              <button
+                type="button"
+                className="segmented-btn"
+                aria-pressed={tileFilter === 'perfect'}
+                onClick={() => setTileFilter('perfect')}
+              >
+                Perfect 1.000 ({perfectCount})
+              </button>
             </div>
           </div>
 
-          <div className="per-class-summary tabular">
-            <span>
-              Weakest class:{' '}
-              <strong style={{ color: 'var(--ochre-700)' }}>
-                {classSummary.minItem.parsed.fullLabel} ({formatScore(classSummary.minItem.f1, 4)})
-              </strong>
-            </span>
-            <span>
-              Median F1: <strong>{formatScore(classSummary.medianItem.f1, 4)}</strong>
-            </span>
-            <span>
-              Perfect 1.000 F1: <strong>{classSummary.perfectCount} classes</strong>
-            </span>
-          </div>
+          {/* Live Hover / Keyboard Inspector Readout */}
+          {inspected && (
+            <div className="tile-inspector tabular" aria-live="polite">
+              <div>
+                <strong style={{ color: 'var(--ink)' }}>{inspected.parsed.crop}</strong>
+                <span style={{ color: 'var(--ink-secondary)', marginLeft: 8 }}>
+                  {inspected.parsed.condition}
+                </span>
+              </div>
+              <div style={{ display: 'flex', gap: 'var(--s4)', flexWrap: 'wrap' }}>
+                <span>
+                  Val F1:{' '}
+                  <strong
+                    style={{
+                      color: weakestFiveSet.has(inspected.raw) ? 'var(--amber)' : 'var(--leaf)',
+                    }}
+                  >
+                    {formatScore(inspected.f1, 4)}
+                  </strong>
+                </span>
+                <span>
+                  Support: <strong>{inspected.support} validation leaves</strong>
+                </span>
+                {weakestFiveSet.has(inspected.raw) && (
+                  <span style={{ color: 'var(--amber)', fontWeight: 600 }}>Lowest 5 class</span>
+                )}
+              </div>
+            </div>
+          )}
 
-          <div className="per-class-grid" role="list" aria-label="Per-class validation F1 scores">
-            {visibleClasses.map((entry) => {
-              const isWeak = weakestFiveSet.has(entry.raw);
-              // Zoom bar scale cleanly to [0.90, 1.00] so differences across 0.923-1.000 read clearly.
-              const barPct = Math.max(4, Math.min(100, ((entry.f1 - 0.9) / 0.1) * 100));
-              return (
-                <div
-                  key={entry.raw}
-                  role="listitem"
-                  className={`class-row ${isWeak ? 'class-row--weak' : ''}`}
-                >
-                  <div className="class-name-wrap">
-                    <span className="class-crop">{entry.parsed.crop}</span>
-                    <span className="class-cond">{entry.parsed.condition}</span>
-                    <span className="class-support tabular">
-                      n = {entry.support} validation leaves
-                      {isWeak ? ' (lowest 5)' : ''}
-                    </span>
-                  </div>
-                  <div className="class-bar-track" aria-hidden="true">
-                    <div className="class-bar-fill" style={{ width: `${barPct}%` }} />
-                  </div>
-                  <span className="class-f1-val tabular">{formatScore(entry.f1, 4)}</span>
+          <div className="crop-groups-grid">
+            {groupedByCrop.map((group) => (
+              <div key={group.crop} className="crop-group-box">
+                <h4 className="crop-group-name">
+                  <span>{group.crop}</span>
+                  <span className="tabular" style={{ color: 'var(--ink-muted)', fontWeight: 400 }}>
+                    {group.items.length}
+                  </span>
+                </h4>
+                <div className="crop-tiles-list">
+                  {group.items.map((item) => {
+                    const isWeak = weakestFiveSet.has(item.raw);
+                    const isPerfect = item.f1 >= 0.9999;
+                    const selected = inspected?.raw === item.raw;
+                    return (
+                      <button
+                        key={item.raw}
+                        type="button"
+                        className={`f1-tile ${isWeak ? 'f1-tile--weak' : ''} ${
+                          isPerfect ? 'f1-tile--perfect' : ''
+                        } ${selected ? 'is-selected' : ''}`}
+                        onMouseEnter={() => setInspectedRaw(item.raw)}
+                        onFocus={() => setInspectedRaw(item.raw)}
+                        onClick={() => setInspectedRaw(item.raw)}
+                        title={`${item.parsed.fullLabel}: F1 ${formatScore(item.f1, 4)}, ${item.support} validation leaves`}
+                      >
+                        <span className="f1-tile-cond">{item.parsed.condition}</span>
+                        <span className="f1-tile-score tabular">{formatScore(item.f1, 3)}</span>
+                        <span className="sr-only">
+                          {` (${item.parsed.crop}, exact F1 ${formatScore(item.f1, 4)}, ${item.support} validation leaves)`}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
 
           <figcaption className="figure-caption">
-            <span className="figure-label">Figure 3.</span>
-            Per-class validation F1 for the deployed seed-{finalModel.seeds[0]?.seed} model across
-            all {perClassEntries.length} classes (bar scale spans 0.90 to 1.00). The five weakest
-            classes are highlighted in ochre: visually similar blight and leaf-spot pairs on corn,
-            apple, and tomato account for most remaining confusions.
+            <span className="figure-label">Figure 2.</span>
+            All {perClassEntries.length} validation classes grouped across 14 crops (seed{' '}
+            {finalModel.seeds[0]?.seed}). Glowing amber tiles mark the five lowest-F1 classes;
+            green left borders mark classes achieving 1.000 F1. Hover or focus any tile to inspect
+            its exact validation support.
           </figcaption>
         </figure>
       </div>

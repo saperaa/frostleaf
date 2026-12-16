@@ -1,21 +1,81 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { initialClasses, initialResults, initialSamples } from 'virtual:frostleaf-data';
 import type { ResultsData, SampleSpecimen } from './types';
-import { Navbar } from './components/Navbar';
+import { Navbar, SLIDE_SECTIONS } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { DemoSection } from './components/DemoSection';
-import { HowItWorksSection } from './components/HowItWorksSection';
+import { ResearchStorySection } from './components/ResearchStorySection';
 import { ResultsSection } from './components/ResultsSection';
-import { ResearchFindingSection } from './components/ResearchFindingSection';
 import { TeamSection } from './components/TeamSection';
 import { Footer } from './components/Footer';
+import { useReducedMotion } from './hooks/useMotion';
+
+const Bf16Simulator = lazy(() => import('./components/Bf16Simulator'));
+
+function getInitialTheme(): 'dark' | 'light' {
+  if (typeof document !== 'undefined') {
+    const attr = document.documentElement.getAttribute('data-theme');
+    if (attr === 'light' || attr === 'dark') return attr;
+  }
+  return 'dark';
+}
 
 export function App() {
   const [results, setResults] = useState<ResultsData>(initialResults);
   const [classes, setClasses] = useState<string[]>(initialClasses);
   const [samples, setSamples] = useState<SampleSpecimen[]>(initialSamples);
+  const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
+  const [isPresenting, setIsPresenting] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
 
-  // Hydrate from public JSON endpoints so post-build data updates reflect live without rebuilds.
+  const reducedMotion = useReducedMotion();
+
+  // Sync theme attribute, persistence, and browser theme-color meta tag.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem('frostleaf-theme', theme);
+    } catch {
+      // Ignore storage errors in private browsing.
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', theme === 'light' ? '#F4F8F7' : '#060A10');
+    }
+  }, [theme]);
+
+  // Toggle presentation-mode class & arrow-key slide navigation.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!isPresenting) {
+      root.classList.remove('is-presenting');
+      return;
+    }
+    root.classList.add('is-presenting');
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+      if (e.key === 'Escape') {
+        setIsPresenting(false);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
+        e.preventDefault();
+        setActiveSlide((idx) => Math.min(SLIDE_SECTIONS.length - 1, idx + 1));
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+        e.preventDefault();
+        setActiveSlide((idx) => Math.max(0, idx - 1));
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      root.classList.remove('is-presenting');
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isPresenting]);
+
+  // Hydrate public JSON endpoints cleanly after mount.
   useEffect(() => {
     let cancelled = false;
     async function refreshData() {
@@ -39,7 +99,7 @@ export function App() {
           if (!cancelled) setSamples(parsedSamples);
         }
       } catch {
-        // Keep build-time copy from public/data if offline.
+        // Keep build-time data if offline.
       }
     }
     void refreshData();
@@ -48,20 +108,121 @@ export function App() {
     };
   }, []);
 
-  const featuredSample = samples[1] ?? samples[0];
+  const handleTogglePresent = useCallback(() => {
+    setIsPresenting((prev) => {
+      if (!prev) setActiveSlide(0);
+      return !prev;
+    });
+  }, []);
+
+  const handleJumpTo = useCallback((id: string) => {
+    const idx = SLIDE_SECTIONS.findIndex((s) => s.id === id);
+    if (idx >= 0) setActiveSlide(idx);
+  }, []);
+
+  const slideId = SLIDE_SECTIONS[activeSlide]?.id;
 
   return (
     <>
-      <Navbar />
+      <Navbar
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        isPresenting={isPresenting}
+        activeSlideIndex={activeSlide}
+        onTogglePresent={handleTogglePresent}
+        onGoToSlide={setActiveSlide}
+      />
+
       <main id="main-content">
-        <Hero results={results} featuredSample={featuredSample} />
-        <DemoSection results={results} classes={classes} samples={samples} />
-        <HowItWorksSection results={results} />
-        <ResultsSection results={results} />
-        <ResearchFindingSection results={results} />
-        <TeamSection results={results} />
+        <Hero
+          results={results}
+          theme={theme}
+          reducedMotion={reducedMotion}
+          isPresenting={isPresenting}
+          isActiveSlide={slideId === 'top'}
+          onJumpTo={handleJumpTo}
+        />
+
+        <DemoSection
+          results={results}
+          classes={classes}
+          samples={samples}
+          reducedMotion={reducedMotion}
+          isActiveSlide={slideId === 'demo'}
+        />
+
+        <Suspense
+          fallback={
+            <section
+              id="simulator"
+              className={`section section--alt slide-section ${slideId === 'simulator' ? 'is-active-slide' : ''}`}
+              style={{ minHeight: 540 }}
+            >
+              <div className="container">
+                <p style={{ color: 'var(--ink-muted)' }}>Loading live bf16 simulator…</p>
+              </div>
+            </section>
+          }
+        >
+          <Bf16Simulator
+            results={results}
+            reducedMotion={reducedMotion}
+            theme={theme}
+            isActiveSlide={slideId === 'simulator'}
+          />
+        </Suspense>
+
+        <ResearchStorySection
+          results={results}
+          reducedMotion={reducedMotion}
+          isPresenting={isPresenting}
+          isActiveSlide={slideId === 'story'}
+        />
+
+        <ResultsSection results={results} isActiveSlide={slideId === 'results'} />
+
+        <TeamSection
+          results={results}
+          reducedMotion={reducedMotion}
+          isActiveSlide={slideId === 'team'}
+        />
       </main>
-      <Footer results={results} />
+
+      {!isPresenting && <Footer results={results} />}
+
+      {isPresenting && (
+        <div className="present-hud" role="navigation" aria-label="Presentation slide controls">
+          <button
+            type="button"
+            className="present-hud-btn"
+            disabled={activeSlide === 0}
+            onClick={() => setActiveSlide((i) => Math.max(0, i - 1))}
+            aria-label="Previous slide"
+          >
+            Prev
+          </button>
+          <span className="tabular" style={{ fontWeight: 600 }}>
+            {activeSlide + 1} / {SLIDE_SECTIONS.length}
+          </span>
+          <span className="present-hud-title">{SLIDE_SECTIONS[activeSlide]?.label}</span>
+          <button
+            type="button"
+            className="present-hud-btn"
+            disabled={activeSlide === SLIDE_SECTIONS.length - 1}
+            onClick={() => setActiveSlide((i) => Math.min(SLIDE_SECTIONS.length - 1, i + 1))}
+            aria-label="Next slide"
+          >
+            Next
+          </button>
+          <button
+            type="button"
+            className="present-hud-btn"
+            onClick={() => setIsPresenting(false)}
+          >
+            Exit
+          </button>
+        </div>
+      )}
     </>
   );
 }

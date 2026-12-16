@@ -1,43 +1,85 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-const NAV_ITEMS = [
+export interface NavItem {
+  id: string;
+  label: string;
+}
+
+export const NAV_ITEMS: NavItem[] = [
   { id: 'demo', label: 'Try it' },
-  { id: 'how-it-works', label: 'How it works' },
+  { id: 'simulator', label: 'bf16 Lab' },
+  { id: 'story', label: 'Research' },
   { id: 'results', label: 'Results' },
-  { id: 'finding', label: 'Research finding' },
   { id: 'team', label: 'Team' },
 ];
 
-export function Navbar() {
+export const SLIDE_SECTIONS: NavItem[] = [
+  { id: 'top', label: 'FrostLeaf' },
+  { id: 'demo', label: 'Live model & occlusion' },
+  { id: 'simulator', label: 'Live bf16 simulator' },
+  { id: 'story', label: 'Research story' },
+  { id: 'results', label: 'Validation results' },
+  { id: 'team', label: 'Team & resources' },
+];
+
+interface NavbarProps {
+  theme: 'dark' | 'light';
+  onToggleTheme: () => void;
+  isPresenting: boolean;
+  activeSlideIndex: number;
+  onTogglePresent: () => void;
+  onGoToSlide: (idx: number) => void;
+}
+
+export function Navbar({
+  theme,
+  onToggleTheme,
+  isPresenting,
+  activeSlideIndex,
+  onTogglePresent,
+  onGoToSlide,
+}: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeId, setActiveId] = useState<string>('');
+  const progressRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const sections = NAV_ITEMS.map((item) => document.getElementById(item.id)).filter(
       (el): el is HTMLElement => el !== null,
     );
-    if (sections.length === 0) return;
 
     let rafId = 0;
-    const updateActive = () => {
+    const updateScroll = () => {
       rafId = 0;
-      const offset = 120;
+      const maxScroll = Math.max(
+        1,
+        document.documentElement.scrollHeight - window.innerHeight,
+      );
+      const frac = Math.max(0, Math.min(1, window.scrollY / maxScroll));
+      if (progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${frac.toFixed(4)})`;
+      }
+
+      const offset = 130;
+      if (window.scrollY < 180) {
+        setActiveId('');
+        return;
+      }
       let current = '';
-      for (const section of sections) {
-        if (section.getBoundingClientRect().top <= offset) {
-          current = section.id;
+      for (const sec of sections) {
+        const rect = sec.getBoundingClientRect();
+        if (rect.height > 0 && rect.top <= offset) {
+          current = sec.id;
         }
       }
       setActiveId(current);
     };
 
     const onScroll = () => {
-      if (!rafId) {
-        rafId = window.requestAnimationFrame(updateActive);
-      }
+      if (!rafId) rafId = window.requestAnimationFrame(updateScroll);
     };
 
-    updateActive();
+    updateScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('resize', onScroll, { passive: true });
     return () => {
@@ -47,25 +89,40 @@ export function Navbar() {
     };
   }, []);
 
+  const handleAnchorClick = (id: string) => {
+    setMenuOpen(false);
+    if (isPresenting) {
+      const idx = SLIDE_SECTIONS.findIndex((s) => s.id === id);
+      if (idx >= 0) onGoToSlide(idx);
+    }
+  };
+
   return (
-    <header className="site-nav dark-surface">
+    <header className="floating-nav-wrap">
       <a className="skip-link" href="#main-content">
         Skip to main content
       </a>
-      <div className="container site-nav-inner">
-        <a className="nav-brand" href="#top" aria-label="FrostLeaf home">
+
+      <div className="floating-nav">
+        <a
+          className="nav-brand"
+          href="#top"
+          aria-label="FrostLeaf home"
+          onClick={() => handleAnchorClick('top')}
+        >
           <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <path
               d="M15 49C15 29.5 27.5 15 49 14C48 35.5 34.5 49 15 49Z"
-              fill="#1B6540"
-              stroke="#7AD6A2"
-              strokeWidth="3"
+              fill="currentColor"
+              fillOpacity="0.14"
+              stroke="var(--leaf)"
+              strokeWidth="3.2"
               strokeLinejoin="round"
             />
             <path
-              d="M14 50C22.5 41.5 32.5 31.5 45 19"
-              stroke="#F4F6F1"
-              strokeWidth="2.6"
+              d="M15 49C23 41 33 31 45 19"
+              stroke="var(--frost)"
+              strokeWidth="2.8"
               strokeLinecap="round"
             />
           </svg>
@@ -74,48 +131,128 @@ export function Navbar() {
 
         <nav aria-label="Primary navigation">
           <ul className="nav-links">
-            {NAV_ITEMS.map((item) => (
-              <li key={item.id}>
-                <a
-                  className="nav-link"
-                  href={`#${item.id}`}
-                  aria-current={activeId === item.id ? 'true' : undefined}
-                >
-                  {item.label}
-                </a>
-              </li>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const isCurrent = isPresenting
+                ? SLIDE_SECTIONS[activeSlideIndex]?.id === item.id
+                : activeId === item.id;
+              return (
+                <li key={item.id}>
+                  <a
+                    className="nav-link"
+                    href={`#${item.id}`}
+                    aria-current={isCurrent ? 'true' : undefined}
+                    onClick={(e) => {
+                      if (isPresenting) {
+                        e.preventDefault();
+                        handleAnchorClick(item.id);
+                      }
+                    }}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         </nav>
 
-        <button
-          type="button"
-          className="nav-menu-btn"
-          aria-expanded={menuOpen}
-          aria-controls="mobile-nav-drawer"
-          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          onClick={() => setMenuOpen((prev) => !prev)}
-        >
-          {menuOpen ? (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <div className="nav-actions">
+          <button
+            type="button"
+            className="nav-icon-btn"
+            aria-label={
+              theme === 'dark' ? 'Field guide light theme' : 'Night frost dark theme'
+            }
+            title={theme === 'dark' ? 'Switch to light field guide theme' : 'Switch to dark night frost theme'}
+            onClick={onToggleTheme}
+          >
+            {theme === 'dark' ? (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" stroke="currentColor" strokeWidth="2" />
+                <path
+                  d="M12 2V4M12 20V22M4.93 4.93L6.34 6.34M17.66 17.66L19.07 19.07M2 12H4M20 12H22M4.93 19.07L6.34 17.66M17.66 6.34L19.07 4.93"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            )}
+            <span className="nav-btn-label">
+              {theme === 'dark' ? 'Field guide' : 'Night frost'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            className="nav-icon-btn"
+            aria-pressed={isPresenting}
+            aria-label={isPresenting ? 'Exit slides presentation mode' : 'Present full-screen slides'}
+            title="Full-screen classroom slides (arrow keys to navigate)"
+            onClick={onTogglePresent}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect
+                x="3"
+                y="4"
+                width="18"
+                height="12"
+                rx="2"
+                stroke="currentColor"
+                strokeWidth="2"
+              />
               <path
-                d="M6 6L18 18M18 6L6 18"
+                d="M12 16V20M8 20H16"
                 stroke="currentColor"
                 strokeWidth="2"
                 strokeLinecap="round"
               />
             </svg>
-          ) : (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <path
-                d="M4 7H20M4 12H20M4 17H20"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
-        </button>
+            <span className="nav-btn-label">{isPresenting ? 'Exit slides' : 'Present'}</span>
+          </button>
+
+          <button
+            type="button"
+            className="nav-icon-btn nav-menu-btn"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-nav-drawer"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            {menuOpen ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M6 6L18 18M18 6L6 18"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M4 7H20M4 12H20M4 17H20"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+          </button>
+        </div>
+
+        <div className="nav-progress-track" aria-hidden="true">
+          <div ref={progressRef} className="nav-progress-fill" />
+        </div>
       </div>
 
       <div
@@ -129,8 +266,10 @@ export function Navbar() {
                 <a
                   className="nav-link"
                   href={`#${item.id}`}
-                  aria-current={activeId === item.id ? 'true' : undefined}
-                  onClick={() => setMenuOpen(false)}
+                  onClick={(e) => {
+                    if (isPresenting) e.preventDefault();
+                    handleAnchorClick(item.id);
+                  }}
                 >
                   {item.label}
                 </a>

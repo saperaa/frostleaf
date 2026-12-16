@@ -10,13 +10,14 @@ export function Footer({ results }: FooterProps) {
   const reportUrl = `${repoUrl}/tree/main/report`;
 
   return (
-    <footer className="site-footer dark-surface">
+    <footer className="site-footer">
       <div className="container">
         <div className="footer-grid">
           <div>
             <p className="footer-brand">FrostLeaf</p>
             <p className="footer-note">
-              All results are on the validation split; test-set results are in the report.
+              All numbers shown on this site are measured on the leak-free PlantVillage validation
+              split; held-out test and PlantDoc field numbers are in the report.
             </p>
           </div>
 
@@ -43,7 +44,7 @@ export function Footer({ results }: FooterProps) {
 
         <div className="footer-bottom">
           <span>AIE231 Neural Networks, Alamein International University</span>
-          <span>No cookies, no analytics, and no external image uploads.</span>
+          <span>Zero cookies, zero tracking, 100% on-device browser inference.</span>
         </div>
       </div>
     </footer>

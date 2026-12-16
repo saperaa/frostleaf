@@ -1,57 +1,131 @@
-:root {
-  /* Core palette (6 tokens + tonal tints) */
-  --spruce-950: #0f231a;
-  --spruce-900: #163125;
-  --spruce-800: #224737;
-  --rag-100: #f4f6f1;
-  --rag-200: #e9efe8;
-  --white: #ffffff;
+@font-face {
+  font-family: 'Newsreader Fallback';
+  src: local('Georgia'), local('Times New Roman');
+  size-adjust: 94%;
+  ascent-override: 98%;
+  descent-override: 25%;
+  line-gap-override: 0%;
+}
 
-  --ink-900: #13221b;
-  --ink-700: #33453c;
-  --ink-600: #46584e;
-  --ink-on-dark: #f4f6f1;
-  --ink-on-dark-muted: #b4c8bc;
+@font-face {
+  font-family: 'IBM Plex Sans Fallback';
+  src: local('Helvetica Neue'), local('Arial');
+  size-adjust: 100%;
+  ascent-override: 102%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+}
 
-  --leaf-700: #1b6540;
-  --leaf-800: #134d30;
-  --leaf-300: #7ad6a2;
-  --leaf-soft: #e3f1e8;
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
 
-  --ochre-700: #9e3c16;
-  --ochre-300: #e8a849;
-  --ochre-soft: #fbeee8;
-  --ochre-border: #d9a087;
+  /* Night Frost palette (default) */
+  --bg: #060a10;
+  --bg-subtle: #091019;
+  --surface: #0c131d;
+  --surface-2: #121c2b;
+  --surface-glass: rgba(9, 15, 24, 0.78);
 
-  --rule-light: #cfd9d1;
-  --rule-subtle: #e1e8e2;
-  --rule-dark: #284b3a;
+  --border: #1e2e42;
+  --border-strong: #2e4866;
+
+  --ink: #edf5fa;
+  --ink-secondary: #c4d6e6;
+  --ink-muted: #93acc2;
+
+  /* Semantic accents: Green = learning, Frost = frozen, Amber = caution/weakest */
+  --leaf: #34d399;
+  --leaf-hover: #5be0af;
+  --leaf-on: #04150e;
+  --leaf-soft: rgba(52, 211, 153, 0.14);
+  --leaf-border: rgba(52, 211, 153, 0.42);
+
+  --frost: #7dd3fc;
+  --frost-strong: #bae6fd;
+  --frost-soft: rgba(125, 211, 252, 0.13);
+  --frost-border: rgba(125, 211, 252, 0.38);
+
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.13);
+  --amber-border: rgba(251, 191, 36, 0.44);
+
+  --bar-track: #172334;
+  --bar-muted: #58728a;
+  --bar-mid: #3a8b74;
+
+  --spotlight: rgba(125, 211, 252, 0.1);
+  --shadow-glass: 0 12px 32px rgba(0, 0, 0, 0.36);
 
   /* Typography */
-  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Newsreader', 'Newsreader Fallback', Georgia, 'Times New Roman', serif;
+  --font-sans: 'IBM Plex Sans', 'IBM Plex Sans Fallback', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Spacing scale (4px base) */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-6: 24px;
-  --space-8: 32px;
-  --space-12: 48px;
-  --space-16: 64px;
-  --space-24: 96px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s6: 24px;
+  --s8: 32px;
+  --s12: 48px;
+  --s16: 64px;
+  --s24: 96px;
 
-  /* Layout & radii */
-  --container-max: 1120px;
+  /* Layout & z-index */
+  --container-max: 1180px;
   --prose-max: 64ch;
-  --radius-control: 4px;
-  --radius-plate: 6px;
-  --nav-height: 60px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --nav-offset: 76px;
 
-  /* Motion */
+  --z-base: 1;
+  --z-sticky: 20;
+  --z-nav: 50;
+  --z-hud: 70;
+
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --duration-fast: 160ms;
-  --duration-bar: 340ms;
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Field Guide palette */
+  --bg: #f4f8f7;
+  --bg-subtle: #eaf1f0;
+  --surface: #ffffff;
+  --surface-2: #e8f0ee;
+  --surface-glass: rgba(244, 248, 247, 0.84);
+
+  --border: #c9d8d6;
+  --border-strong: #94aea9;
+
+  --ink: #0b1722;
+  --ink-secondary: #223647;
+  --ink-muted: #415667;
+
+  --leaf: #136f46;
+  --leaf-hover: #0d5736;
+  --leaf-on: #ffffff;
+  --leaf-soft: rgba(19, 111, 70, 0.11);
+  --leaf-border: rgba(19, 111, 70, 0.38);
+
+  --frost: #0369a1;
+  --frost-strong: #075985;
+  --frost-soft: rgba(3, 105, 161, 0.1);
+  --frost-border: rgba(3, 105, 161, 0.36);
+
+  --amber: #b45309;
+  --amber-soft: rgba(180, 83, 9, 0.1);
+  --amber-border: rgba(180, 83, 9, 0.4);
+
+  --bar-track: #dce6e5;
+  --bar-muted: #708799;
+  --bar-mid: #2a7e5c;
+
+  --spotlight: rgba(3, 105, 161, 0.08);
+  --shadow-glass: 0 8px 24px rgba(11, 23, 34, 0.08);
 }

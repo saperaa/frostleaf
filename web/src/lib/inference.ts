@@ -15,6 +15,17 @@ interface LoadedEngine {
   backend: string;
 }
 
+export interface OcclusionHeatmapResult {
+  gridSize: number;
+  drops: Float32Array;
+  normalized: Float32Array;
+  maxDrop: number;
+  elapsedMs: number;
+  passes: number;
+  patchSize: number;
+  stride: number;
+}
+
 let enginePromise: Promise<LoadedEngine> | null = null;
 let loadedEngine: LoadedEngine | null = null;
 
@@ -140,6 +151,103 @@ export async function classifyImageElement(
     inferenceMs,
     backend,
     isLowConfidence: (top[0]?.probability ?? 0) < LOW_CONFIDENCE_THRESHOLD,
+  };
+}
+
+/**
+ * Computes browser-side occlusion sensitivity: slides a 32x32 neutral grey (0.5)
+ * patch over the preprocessed 160x160 image at stride 16 (9x9 = 81 forward passes)
+ * executed in batched WebGL passes, measuring how much the top class probability drops.
+ */
+export async function computeOcclusionHeatmap(
+  source: HTMLImageElement | HTMLCanvasElement | ImageBitmap | ImageData,
+  targetClassIndex: number,
+  baseProb: number,
+  onProgress?: (fraction: number) => void,
+): Promise<OcclusionHeatmapResult> {
+  const { tf, model } = await ensureModelLoaded();
+  const t0 = performance.now();
+
+  const patchSize = 32;
+  const stride = 16;
+  const gridSize = Math.floor((INPUT_SIZE - patchSize) / stride) + 1; // 9
+  const totalPasses = gridSize * gridSize; // 81
+  const numClasses = 38;
+  const pixelsPerImage = INPUT_SIZE * INPUT_SIZE * 3;
+
+  const baseTensor = preprocessPixelsToTensor(tf, source, INPUT_SIZE);
+  const baseData = (await baseTensor.data()) as Float32Array;
+  baseTensor.dispose();
+
+  const drops = new Float32Array(totalPasses);
+  const batchSize = 27; // 3 batches of 27 = 81 passes
+
+  for (let start = 0; start < totalPasses; start += batchSize) {
+    const count = Math.min(batchSize, totalPasses - start);
+    const batchPixels = new Float32Array(count * pixelsPerImage);
+
+    for (let b = 0; b < count; b++) {
+      const idx = start + b;
+      const r = Math.floor(idx / gridSize);
+      const c = idx % gridSize;
+      const y0 = r * stride;
+      const x0 = c * stride;
+
+      const offset = b * pixelsPerImage;
+      batchPixels.set(baseData, offset);
+
+      for (let py = y0; py < y0 + patchSize; py++) {
+        let rowPtr = offset + (py * INPUT_SIZE + x0) * 3;
+        for (let px = 0; px < patchSize; px++) {
+          batchPixels[rowPtr] = 0.5;
+          batchPixels[rowPtr + 1] = 0.5;
+          batchPixels[rowPtr + 2] = 0.5;
+          rowPtr += 3;
+        }
+      }
+    }
+
+    const outTensor = tf.tidy(() => {
+      const input = tf.tensor4d(batchPixels, [count, INPUT_SIZE, INPUT_SIZE, 3], 'float32');
+      const rawOut = model.execute({ image: input });
+      return Array.isArray(rawOut) ? rawOut[0] : rawOut;
+    });
+
+    const outData = (await outTensor.data()) as Float32Array;
+    outTensor.dispose();
+
+    for (let b = 0; b < count; b++) {
+      const occProb = outData[b * numClasses + targetClassIndex] ?? 0;
+      drops[start + b] = Math.max(0, baseProb - occProb);
+    }
+
+    onProgress?.(Math.min(1, (start + count) / totalPasses));
+    // Yield one frame so the progress UI paints smoothly without blocking input.
+    await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+  }
+
+  let maxDrop = 0;
+  for (let i = 0; i < totalPasses; i++) {
+    if (drops[i] > maxDrop) maxDrop = drops[i];
+  }
+
+  const normalized = new Float32Array(totalPasses);
+  if (maxDrop > 1e-8) {
+    for (let i = 0; i < totalPasses; i++) {
+      // Gentle gamma lifts subtle spatial contrast on very confident predictions.
+      normalized[i] = Math.pow(drops[i] / maxDrop, 0.72);
+    }
+  }
+
+  return {
+    gridSize,
+    drops,
+    normalized,
+    maxDrop,
+    elapsedMs: Math.round(performance.now() - t0),
+    passes: totalPasses,
+    patchSize,
+    stride,
   };
 }
 

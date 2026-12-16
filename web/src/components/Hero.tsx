@@ -1,137 +1,282 @@
-import type { ResultsData, SampleSpecimen } from '../types';
-import { formatPercent, formatScore, parseClassName } from '../lib/labels';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import type { ResultsData } from '../types';
+import { formatPercent, formatScore } from '../lib/labels';
+import { useMagnetic } from '../hooks/useMotion';
+
+const FreezingLeafCanvas = lazy(() => import('./FreezingLeafCanvas'));
 
 interface HeroProps {
   results: ResultsData;
-  featuredSample: SampleSpecimen;
+  theme: 'dark' | 'light';
+  reducedMotion: boolean;
+  isPresenting: boolean;
+  isActiveSlide: boolean;
+  onJumpTo: (id: string) => void;
 }
 
-export function Hero({ results, featuredSample }: HeroProps) {
-  const { dataset, final_model: finalModel } = results;
-  const seedCount = finalModel.seeds.length;
-  const featuredLabel = parseClassName(featuredSample.label);
+export function Hero({
+  results,
+  theme,
+  reducedMotion,
+  isPresenting,
+  isActiveSlide,
+  onJumpTo,
+}: HeroProps) {
+  const { dataset, final_model: finalModel, bf16_three_seeds_from_B: threeSeeds } = results;
+  const [mountWebgl, setMountWebgl] = useState(false);
+  const [webglFailed, setWebglFailed] = useState(false);
+  const [manualFrost, setManualFrost] = useState<number | null>(null);
+  const [scrollFrost, setScrollFrost] = useState(0.24);
+
+  const primaryMag = useMagnetic<HTMLAnchorElement>(reducedMotion);
+  const secondaryMag = useMagnetic<HTMLAnchorElement>(reducedMotion);
+
+  // Lazy-mount WebGL after initial paint so LCP and Lighthouse performance stay fast.
+  useEffect(() => {
+    if (reducedMotion) return;
+    let cancelled = false;
+    const enable = () => {
+      if (!cancelled) setMountWebgl(true);
+    };
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(enable, { timeout: 650 });
+      return () => {
+        cancelled = true;
+        w.cancelIdleCallback?.(id);
+      };
+    }
+    const timer = window.setTimeout(enable, 220);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [reducedMotion]);
+
+  // Scrub frost smoothly as the visitor scrolls through the hero:
+  // alive (0.14) -> deep freeze (0.94) -> partial thaw (0.48) toward the bottom.
+  useEffect(() => {
+    if (reducedMotion || manualFrost !== null) return;
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
+      const h = Math.max(1, window.innerHeight);
+      const p = Math.max(0, Math.min(1, window.scrollY / (h * 0.9)));
+      const frost = p < 0.72 ? 0.16 + (p / 0.72) * 0.8 : 0.96 - ((p - 0.72) / 0.28) * 0.48;
+      setScrollFrost(frost);
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [reducedMotion, manualFrost]);
+
+  const handleWebglFailed = useCallback(() => setWebglFailed(true), []);
+
+  const frostLevel = reducedMotion ? 0.45 : manualFrost !== null ? manualFrost : scrollFrost;
+  const frostPct = Math.round(frostLevel * 100);
+  const phaseLabel =
+    frostLevel < 0.34
+      ? 'Active learning (fp32 / SR)'
+      : frostLevel < 0.72
+        ? 'Crystallizing (bf16 RTN)'
+        : 'Weights frozen (97.0% lost)';
 
   return (
-    <section id="top" className="hero dark-surface" aria-labelledby="hero-heading">
-      <div className="container hero-grid">
+    <section
+      id="top"
+      className={`hero slide-section ${isActiveSlide ? 'is-active-slide' : ''}`}
+      aria-labelledby="hero-heading"
+    >
+      {/* Background visual layer: static botanical fallback + lazy WebGL freezing leaf */}
+      <div className="hero-canvas-layer">
+        {(!mountWebgl || webglFailed || reducedMotion) && (
+          <svg
+            viewBox="0 0 420 520"
+            fill="none"
+            className="hero-static-leaf"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="static-frost-leaf" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="var(--leaf)" stopOpacity="0.45" />
+                <stop offset="58%" stopColor="var(--frost)" stopOpacity="0.32" />
+                <stop offset="100%" stopColor="var(--frost)" stopOpacity="0.65" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M96 444C98 258 176 106 346 64C344 252 256 410 96 444Z"
+              fill="url(#static-frost-leaf)"
+              stroke="var(--frost)"
+              strokeWidth="2"
+            />
+            <path
+              d="M72 478C144 388 232 254 334 80"
+              stroke="var(--leaf)"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+            />
+            <path
+              d="M152 372C156 298 184 242 222 192M194 316C202 250 232 198 274 150M166 354C224 342 268 310 304 268M210 294C254 278 292 246 318 204"
+              stroke="var(--frost)"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              opacity="0.78"
+            />
+          </svg>
+        )}
+
+        {mountWebgl && !webglFailed && !reducedMotion && (
+          <Suspense fallback={null}>
+            <FreezingLeafCanvas
+              frostLevel={frostLevel}
+              theme={theme}
+              reducedMotion={reducedMotion}
+              onWebglFailed={handleWebglFailed}
+            />
+          </Suspense>
+        )}
+      </div>
+
+      <div className="hero-scrim" aria-hidden="true" />
+
+      <div className="container hero-inner">
         <div>
           <p className="hero-course">
             AIE231 Neural Networks, Alamein International University
           </p>
           <h1 id="hero-heading" className="hero-title">
-            FrostLeaf
+            Fine-tuning can silently freeze. We measured it.
           </h1>
-          <p className="hero-promise">
-            Identify {dataset.classes} crop diseases from one leaf photo, right in your
-            browser.
+          <p className="hero-subtitle">
+            FrostLeaf identifies {dataset.classes} crop diseases from a single leaf photo right in
+            your browser — and shows why pure-<span className="mono">bf16</span> weight storage
+            silently discards {formatPercent(threeSeeds.bf16_rtn.updates_lost_backbone, 1)} of
+            fine-tuning updates until stochastic rounding thaws them back to life.
           </p>
 
           <div className="hero-actions">
-            <a href="#demo" className="btn btn--hero-primary">
-              Try it
+            <a
+              ref={primaryMag.ref}
+              onMouseMove={primaryMag.onMouseMove}
+              onMouseLeave={primaryMag.onMouseLeave}
+              href="#demo"
+              className="btn btn--primary"
+              onClick={(e) => {
+                if (isPresenting) {
+                  e.preventDefault();
+                  onJumpTo('demo');
+                }
+              }}
+            >
+              Try the model
             </a>
-            <a href="#finding" className="btn btn--hero-secondary">
-              Read the research
+            <a
+              ref={secondaryMag.ref}
+              onMouseMove={secondaryMag.onMouseMove}
+              onMouseLeave={secondaryMag.onMouseLeave}
+              href="#simulator"
+              className="btn btn--frost"
+              onClick={(e) => {
+                if (isPresenting) {
+                  e.preventDefault();
+                  onJumpTo('simulator');
+                }
+              }}
+            >
+              See the freeze
             </a>
           </div>
 
-          <div className="hero-ledger" aria-label="Final model validation summary">
+          <div className="hero-metrics" aria-label="Headline validation numbers">
             <div>
-              <span className="hero-metric-value tabular">
+              <span className="hero-stat-value tabular">
                 {formatScore(finalModel.val_macro_f1_mean, 3)} ±{' '}
                 {formatScore(finalModel.val_macro_f1_std, 3)}
               </span>
-              <span className="hero-metric-label">
-                Val macro-F1 across {seedCount} seeds
+              <span className="hero-stat-label">
+                Val macro-F1 ({finalModel.seeds.length} seeds, {dataset.val_images.toLocaleString()}{' '}
+                leaves)
               </span>
             </div>
             <div>
-              <span className="hero-metric-value tabular">
-                {formatPercent(finalModel.val_accuracy_mean, 1)}
+              <span className="hero-stat-value hero-stat-value--frost tabular">
+                {formatPercent(threeSeeds.bf16_rtn.updates_lost_backbone, 1)}
               </span>
-              <span className="hero-metric-label">
-                Mean validation accuracy ({dataset.val_images.toLocaleString()} leaves)
+              <span className="hero-stat-label">
+                Backbone updates lost in pure-<span className="mono">bf16</span> RTN
               </span>
             </div>
             <div>
-              <span className="hero-metric-value tabular">{dataset.classes} classes</span>
-              <span className="hero-metric-label">
-                {dataset.image_size}×{dataset.image_size} RGB, runs on device
+              <span className="hero-stat-value tabular">{dataset.classes} classes</span>
+              <span className="hero-stat-label">
+                {dataset.image_size}×{dataset.image_size} RGB, on-device WebGL
               </span>
             </div>
           </div>
         </div>
 
-        <aside className="hero-specimen-frame" aria-label="PlantVillage validation specimen plate">
-          <div className="hero-plate-inner">
-            <div className="hero-plate-top">
-              <span>Herbarium reference plate</span>
-              <span className="mono">
-                {dataset.image_size}×{dataset.image_size} RGB
-              </span>
-            </div>
+        <aside className="hero-frost-hud" aria-label="Freezing leaf shader control">
+          <div className="hero-frost-row">
+            <strong style={{ color: 'var(--ink)' }}>{phaseLabel}</strong>
+            <span className="mono tabular" style={{ color: 'var(--frost)' }}>
+              {frostPct}% frost
+            </span>
+          </div>
+          <div className="hero-frost-bar" aria-hidden="true">
+            <div className="hero-frost-bar-fill" style={{ width: `${frostPct}%` }} />
+          </div>
 
-            <div className="hero-plate-figure">
-              <img
-                src={featuredSample.file}
-                alt={`PlantVillage validation leaf specimen showing ${featuredLabel.fullLabel}`}
-                width={featuredSample.width}
-                height={featuredSample.height}
-                fetchPriority="high"
-                className="hero-plate-photo"
+          {!reducedMotion && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <label htmlFor="hero-frost-slider" className="sr-only">
+                Scrub frost level on the leaf visualization
+              </label>
+              <input
+                id="hero-frost-slider"
+                type="range"
+                min={0}
+                max={100}
+                value={frostPct}
+                className="sim-slider"
+                onChange={(e) => setManualFrost(Number(e.target.value) / 100)}
               />
-              <div className="hero-venation-panel">
-                <svg
-                  viewBox="0 0 180 150"
-                  fill="none"
-                  className="hero-venation-svg"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M34 134C38 74 72 26 146 18C136 88 94 128 34 134Z"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    fill="#E3F1E8"
-                  />
-                  <path
-                    d="M26 140C54 114 96 72 142 22"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d="M58 110C57 86 64 68 74 52M82 88C84 68 92 52 104 38M104 65C108 50 116 38 126 30"
-                    stroke="currentColor"
-                    strokeWidth="1"
-                    strokeLinecap="round"
-                    opacity="0.7"
-                  />
-                  <path
-                    d="M66 102C84 102 100 96 114 86M88 80C104 78 118 70 128 58"
-                    stroke="currentColor"
-                    strokeWidth="1"
-                    strokeLinecap="round"
-                    opacity="0.7"
-                  />
-                  <circle cx="92" cy="70" r="4" fill="#9E3C16" opacity="0.85" />
-                  <circle cx="74" cy="92" r="3" fill="#9E3C16" opacity="0.75" />
-                  <circle cx="110" cy="52" r="2.5" fill="#9E3C16" opacity="0.7" />
-                </svg>
-
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-600)', lineHeight: 1.45 }}>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-900)', marginBottom: 2 }}>
-                    ResNet-50 (conv4 + conv5)
-                  </div>
-                  <div>Seed {finalModel.seeds[0]?.seed}, uint8 TensorFlow.js graph model</div>
-                </div>
+              <div className="hero-frost-legend">
+                <span>Green: learning</span>
+                {manualFrost !== null ? (
+                  <button
+                    type="button"
+                    style={{
+                      background: 'none',
+                      border: 0,
+                      padding: 0,
+                      color: 'var(--frost)',
+                      cursor: 'pointer',
+                      textDecoration: 'underline',
+                      fontSize: '0.78rem',
+                    }}
+                    onClick={() => setManualFrost(null)}
+                  >
+                    Sync to scroll
+                  </button>
+                ) : (
+                  <span>Scroll to freeze</span>
+                )}
+                <span>Frost: frozen</span>
               </div>
             </div>
-
-            <div className="hero-plate-meta">
-              <span className="hero-plate-caption">{featuredLabel.fullLabel}</span>
-              <span className="hero-plate-spec">Validation split</span>
-            </div>
-          </div>
+          )}
         </aside>
       </div>
     </section>
