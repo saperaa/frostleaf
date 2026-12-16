@@ -5,6 +5,7 @@ interface FreezingLeafCanvasProps {
   theme: 'dark' | 'light';
   reducedMotion: boolean;
   onWebglFailed?: () => void;
+  onReady?: () => void;
 }
 
 const VERT_SRC = `
@@ -115,44 +116,26 @@ void main() {
   float aspect = uResolution.x / max(1.0, uResolution.y);
   vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
 
-  // Position leaf on the right half on desktop, centered-upper on narrow screens
-  float shiftX = aspect > 1.05 ? 0.34 * aspect * 0.60 : 0.04;
-  vec2 lp = p - vec2(shiftX, -0.045);
-
-  // Slight pointer parallax + gentle botanical angle
-  lp += (uPointer - 0.5) * vec2(-0.025, 0.02);
-  float ang = -0.32 + 0.022 * sin(uTime * 0.35);
+  // Center the specimen symmetrically inside its dedicated 480x560 plate frame
+  vec2 lp = p + (uPointer - 0.5) * vec2(-0.016, 0.014);
+  float ang = -0.22 + 0.015 * sin(uTime * 0.35);
   float c = cos(ang), s = sin(ang);
   lp = mat2(c, -s, s, c) * lp;
-  lp *= (aspect > 1.05 ? 1.50 : 1.62);
+  lp *= 1.88;
+  lp.y -= 0.11;
 
   vec3 lf = leafShape(lp);
   float d = lf.x;
   float t = lf.y;
   float lat = lf.z;
 
-  // Background atmosphere: subtle arctic aurora / botanical dark or crisp light rag
-  vec3 bgDark = mix(vec3(0.023, 0.039, 0.063), vec3(0.035, 0.068, 0.105), smoothstep(0.9, 0.1, length(p - vec2(shiftX, 0.0))));
-  vec3 bgLight = mix(vec3(0.957, 0.973, 0.969), vec3(0.895, 0.945, 0.942), smoothstep(1.0, 0.1, length(p - vec2(shiftX, 0.0))));
-  vec3 bg = mix(bgDark, bgLight, uLight);
-
-  // Soft ambient halo behind leaf (shifts from emerald to frost cyan as freeze grows)
-  float halo = exp(-3.2 * max(0.0, d + 0.08));
-  vec3 haloGreen = mix(vec3(0.04, 0.25, 0.16), vec3(0.68, 0.90, 0.80), uLight);
-  vec3 haloFrost = mix(vec3(0.06, 0.22, 0.34), vec3(0.72, 0.88, 0.96), uLight);
-  bg += mix(haloGreen, haloFrost, uFrost) * halo * mix(0.42, 0.22, uLight);
-
-  // Early-out outside the leaf silhouette: skips heavy fBm and Voronoi crystal math on >75% of pixels!
-  if (d > 0.025) {
-    vec2 moteCell = p * 22.0 + vec2(0.0, -uTime * 0.08);
-    vec2 mf = fract(moteCell) - 0.5;
-    float mSeed = hash21(floor(moteCell));
-    float mote = smoothstep(0.18, 0.0, length(mf)) * smoothstep(0.965, 0.995, mSeed) * uFrost * (1.0 - uLight * 0.7);
-    gl_FragColor = vec4(bg + vec3(0.52, 0.84, 0.98) * mote * 0.55, 1.0);
+  // Transparent specimen field outside the leaf silhouette: no background blobs or halos
+  if (d > 0.014) {
+    gl_FragColor = vec4(0.0);
     return;
   }
 
-  float inside = smoothstep(0.008, -0.008, d);
+  float inside = smoothstep(0.009, -0.009, d);
   float edgeDist = clamp(-d * 3.8, 0.0, 1.0);
 
   // Leaf vascular network: central midrib + curved lateral veins + micro-venation
@@ -199,26 +182,28 @@ void main() {
   // Sharp luminous crystallization front right where freeze is advancing
   float frostFront = smoothstep(0.11, 0.0, abs(frostField - threshold)) * smoothstep(0.01, 0.08, uFrost) * smoothstep(0.99, 0.92, uFrost);
 
-  // Frozen crystalline tissue appearance
-  vec3 frostBase = mix(vec3(0.13, 0.28, 0.40), vec3(0.68, 0.87, 0.96), uLight);
-  vec3 frostIce = mix(vec3(0.56, 0.85, 0.99), vec3(0.12, 0.48, 0.72), uLight * 0.55);
-  vec3 frostSparkle = vec3(0.90, 0.97, 1.00);
+  // Frozen crystalline tissue appearance (crisp contrast on both Night Frost and Field Guide)
+  vec3 frostBase = mix(vec3(0.14, 0.30, 0.43), vec3(0.54, 0.76, 0.89), uLight);
+  vec3 frostIce = mix(vec3(0.56, 0.85, 0.99), vec3(0.10, 0.44, 0.68), uLight * 0.78);
+  vec3 frostSparkle = mix(vec3(0.90, 0.97, 1.00), vec3(0.94, 0.98, 1.00), uLight);
 
   // Specular ice glint shifting gently with pointer & time
   float glint = pow(max(0.0, 1.0 - crystalFacets * 2.8), 4.0) * (0.65 + 0.35 * sin(uTime * 1.3 + lp.x * 16.0 + lp.y * 12.0));
   vec3 frozenCol = mix(frostBase, frostIce, 0.45 + 0.45 * dendriteNoise);
-  frozenCol = mix(frozenCol, frostSparkle, clamp(crystalNeedles * 0.58 + veins * 0.36 + glint * 0.5, 0.0, 1.0));
+  frozenCol = mix(frozenCol, frostSparkle, clamp(crystalNeedles * 0.54 + veins * 0.34 + glint * 0.45, 0.0, 1.0));
 
   // Composite living + frozen blade
   vec3 leafCol = mix(livingCol, frozenCol, frostMask);
-  leafCol += vec3(0.55, 0.88, 1.00) * frostFront * (0.75 + 0.5 * crystalNeedles);
+  leafCol += mix(vec3(0.55, 0.88, 1.00), vec3(0.14, 0.58, 0.82), uLight) * frostFront * (0.72 + 0.45 * crystalNeedles);
 
-  // Crisp botanical rim highlight
-  float rim = smoothstep(0.04, 0.0, abs(d)) * inside;
-  leafCol += mix(vec3(0.20, 0.82, 0.60), vec3(0.60, 0.88, 1.0), frostMask) * rim * 0.42;
+  // Crisp botanical rim highlight (etched outline in light mode for lithograph sharpness)
+  float rim = smoothstep(0.036, 0.0, abs(d)) * inside;
+  vec3 rimDark = mix(vec3(0.20, 0.82, 0.60), vec3(0.60, 0.88, 1.0), frostMask);
+  vec3 rimLight = mix(vec3(0.05, 0.30, 0.20), vec3(0.04, 0.36, 0.56), frostMask);
+  leafCol = mix(leafCol + rimDark * rim * 0.42, mix(leafCol, rimLight, rim * 0.52), uLight);
 
-  vec3 col = mix(bg, leafCol, inside);
-  gl_FragColor = vec4(col, 1.0);
+  // Premultiplied alpha for clean anti-aliased silhouette over flat ground
+  gl_FragColor = vec4(leafCol * inside, inside);
 }
 `;
 
@@ -239,6 +224,7 @@ export default function FreezingLeafCanvas({
   theme,
   reducedMotion,
   onWebglFailed,
+  onReady,
 }: FreezingLeafCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const frostRef = useRef(frostLevel);
@@ -253,7 +239,8 @@ export default function FreezingLeafCanvas({
     if (!canvas) return;
 
     const gl = canvas.getContext('webgl', {
-      alpha: false,
+      alpha: true,
+      premultipliedAlpha: true,
       antialias: true,
       depth: false,
       stencil: false,
@@ -321,8 +308,8 @@ export default function FreezingLeafCanvas({
     const resize = () => {
       const maxDpr = isSoftwareRenderer ? 1.0 : window.innerWidth < 768 ? 1.0 : 1.5;
       const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
-      const w = Math.max(1, Math.min(1280, Math.floor(canvas.clientWidth * dpr)));
-      const h = Math.max(1, Math.min(900, Math.floor(canvas.clientHeight * dpr)));
+      const w = Math.max(1, Math.min(960, Math.floor(canvas.clientWidth * dpr)));
+      const h = Math.max(1, Math.min(1120, Math.floor(canvas.clientHeight * dpr)));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -355,6 +342,7 @@ export default function FreezingLeafCanvas({
     let lastDraw = 0;
     const tStart = performance.now();
 
+    let signalledReady = false;
     const drawSingle = (now: number) => {
       lastDraw = now;
       const targetFrost = frostRef.current;
@@ -367,12 +355,18 @@ export default function FreezingLeafCanvas({
         smoothedLight += (targetLight - smoothedLight) * 0.16;
       }
 
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform2f(uRes, canvas.width, canvas.height);
       gl.uniform1f(uTime, reducedMotion || isSoftwareRenderer ? 0 : (now - tStart) * 0.001);
       gl.uniform1f(uFrost, smoothedFrost);
       gl.uniform1f(uLight, smoothedLight);
       gl.uniform2f(uPointer, pointerRef.current.x, pointerRef.current.y);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (!signalledReady) {
+        signalledReady = true;
+        onReady?.();
+      }
     };
 
     const drawFrame = (now: number) => {
@@ -417,7 +411,7 @@ export default function FreezingLeafCanvas({
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [reducedMotion, onWebglFailed]);
+  }, [reducedMotion, onWebglFailed, onReady]);
 
   return (
     <canvas
