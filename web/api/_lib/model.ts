@@ -45,6 +45,7 @@ export interface PredictionEntry {
 
 export interface PredictResult {
   top: PredictionEntry[];
+  targetLogit?: number;
   lowConfidence: boolean;
   inferenceMs: number;
   preprocessMs: number;
@@ -61,6 +62,19 @@ export interface OcclusionResult {
   metric: 'logit' | 'log_prob';
   passes: number;
   batches: number;
+  patchSize: number;
+  stride: number;
+  elapsedMs: number;
+}
+
+export interface OcclusionRowResult {
+  row: number;
+  gridSize: number;
+  drops: number[];
+  probDrops: number[];
+  baseLogit: number;
+  baseProb: number;
+  metric: 'logit' | 'log_prob';
   patchSize: number;
   stride: number;
   elapsedMs: number;
@@ -94,6 +108,11 @@ interface RawModelJson {
   weightsManifest: tf.io.WeightsManifestConfig;
 }
 
+interface LoadedModel {
+  model: tf.GraphModel;
+  backend: string;
+}
+
 interface LoadedState {
   model: tf.GraphModel;
   backend: string;
@@ -107,8 +126,10 @@ interface DecodedRgb {
   decodeMs: number;
 }
 
-let loadPromise: Promise<LoadedState> | null = null;
-let loadedState: LoadedState | null = null;
+let modelLoadPromise: Promise<LoadedModel> | null = null;
+let loadedModel: LoadedModel | null = null;
+let warmupPromise: Promise<number> | null = null;
+let cachedWarmMs: number | null = null;
 let modelLoaded = false;
 let coldStartReported = false;
 
@@ -376,28 +397,51 @@ async function runWarmup(model: tf.GraphModel): Promise<number> {
   return Math.round((performance.now() - t0) * 10) / 10;
 }
 
-async function ensureModelLoaded(): Promise<LoadedState> {
-  if (loadedState) {
-    return loadedState;
+async function ensureModelLoaded(options?: {
+  skipWarmup?: boolean;
+}): Promise<LoadedState> {
+  const skipWarmup = options?.skipWarmup ?? false;
+
+  if (!loadedModel) {
+    if (!modelLoadPromise) {
+      modelLoadPromise = (async () => {
+        const backend = await initWasmBackend();
+        const modelDir = resolveModelDir();
+        const model = await tf.loadGraphModel(createFilesystemIOHandler(modelDir));
+        const loaded: LoadedModel = { model, backend };
+        loadedModel = loaded;
+        modelLoaded = true;
+        return loaded;
+      })().catch((err) => {
+        modelLoadPromise = null;
+        throw err;
+      });
+    }
+    await modelLoadPromise;
   }
 
-  if (!loadPromise) {
-    loadPromise = (async () => {
-      const backend = await initWasmBackend();
-      const modelDir = resolveModelDir();
-      const model = await tf.loadGraphModel(createFilesystemIOHandler(modelDir));
-      const warmMs = await runWarmup(model);
-      const state: LoadedState = { model, backend, warmMs };
-      loadedState = state;
-      modelLoaded = true;
-      return state;
-    })().catch((err) => {
-      loadPromise = null;
-      throw err;
-    });
+  const state = loadedModel!;
+
+  if (!skipWarmup && cachedWarmMs === null) {
+    if (!warmupPromise) {
+      warmupPromise = runWarmup(state.model)
+        .then((ms) => {
+          cachedWarmMs = ms;
+          return ms;
+        })
+        .catch((err) => {
+          warmupPromise = null;
+          throw err;
+        });
+    }
+    await warmupPromise;
   }
 
-  return loadPromise;
+  return {
+    model: state.model,
+    backend: state.backend,
+    warmMs: cachedWarmMs ?? 0,
+  };
 }
 
 async function decodeImageToRgb(buf: Buffer): Promise<DecodedRgb> {
@@ -469,6 +513,25 @@ function rgbToInputTensor(decoded: DecodedRgb): {
   return { input, tensorMs: performance.now() - t0 };
 }
 
+function softmaxAll(logits: Float32Array, length: number): number[] {
+  let maxVal = -Infinity;
+  for (let i = 0; i < length; i++) {
+    const v = logits[i];
+    if (v > maxVal) maxVal = v;
+  }
+  const exps = new Array<number>(length);
+  let sumExp = 0;
+  for (let i = 0; i < length; i++) {
+    const e = Math.exp(logits[i] - maxVal);
+    exps[i] = e;
+    sumExp += e;
+  }
+  for (let i = 0; i < length; i++) {
+    exps[i] = exps[i] / sumExp;
+  }
+  return exps;
+}
+
 function softmaxProbAt(
   logits: Float32Array,
   offset: number,
@@ -485,6 +548,29 @@ function softmaxProbAt(
     sumExp += Math.exp(logits[offset + j] - maxVal);
   }
   return Math.exp(logits[offset + idx] - maxVal) / sumExp;
+}
+
+function fillOccludedPatch(
+  batchPixels: Float32Array,
+  offset: number,
+  baseData: Float32Array,
+  row: number,
+  col: number,
+  patchSize: number,
+  stride: number,
+): void {
+  batchPixels.set(baseData, offset);
+  const y0 = row * stride;
+  const x0 = col * stride;
+  for (let py = y0; py < y0 + patchSize; py++) {
+    let rowPtr = offset + (py * INPUT_SIZE + x0) * 3;
+    for (let px = 0; px < patchSize; px++) {
+      batchPixels[rowPtr] = 0.5;
+      batchPixels[rowPtr + 1] = 0.5;
+      batchPixels[rowPtr + 2] = 0.5;
+      rowPtr += 3;
+    }
+  }
 }
 
 function argmax(values: Float32Array, length: number): number {
@@ -524,21 +610,39 @@ export async function predictImage(buf: Buffer): Promise<PredictResult> {
   const preprocessMs = Math.round((decoded.decodeMs + tensorMs) * 10) / 10;
 
   const tInfer0 = performance.now();
-  let probsTensor: tf.Tensor | null = null;
-  let data: Float32Array | Int32Array | Uint8Array;
+  let probs: number[];
+  let logitsData: Float32Array | null = null;
   try {
-    probsTensor = tf.tidy(() => {
-      const rawOut = model.execute({ image: input });
-      return Array.isArray(rawOut) ? rawOut[0] : rawOut;
-    });
-    data = await probsTensor.data();
+    try {
+      const logitTensor = tf.tidy(() => {
+        const rawOut = model.execute({ image: input }, PRE_SOFTMAX_LOGIT_NODE);
+        return Array.isArray(rawOut) ? rawOut[0] : rawOut;
+      });
+      try {
+        logitsData = (await logitTensor.data()) as Float32Array;
+      } finally {
+        logitTensor.dispose();
+      }
+      probs = softmaxAll(logitsData, NUM_CLASSES);
+    } catch {
+      const probsTensor = tf.tidy(() => {
+        const rawOut = model.execute({ image: input });
+        return Array.isArray(rawOut) ? rawOut[0] : rawOut;
+      });
+      try {
+        const data = await probsTensor.data();
+        probs = Array.from(data);
+      } finally {
+        probsTensor.dispose();
+      }
+    }
   } finally {
     input.dispose();
-    probsTensor?.dispose();
   }
   const inferenceMs = Math.round((performance.now() - tInfer0) * 10) / 10;
 
-  const ranked = Array.from(data, (prob, index) => ({ index, prob }))
+  const ranked = probs
+    .map((prob, index) => ({ index, prob }))
     .sort((a, b) => b.prob - a.prob || a.index - b.index)
     .slice(0, 5);
 
@@ -554,7 +658,11 @@ export async function predictImage(buf: Buffer): Promise<PredictResult> {
     };
   });
 
-  return {
+  const topIdx = top[0]?.index;
+  const targetLogit =
+    logitsData !== null && topIdx !== undefined ? logitsData[topIdx] : undefined;
+
+  const result: PredictResult = {
     top,
     lowConfidence: (top[0]?.prob ?? 0) < LOW_CONFIDENCE_THRESHOLD,
     inferenceMs,
@@ -562,6 +670,10 @@ export async function predictImage(buf: Buffer): Promise<PredictResult> {
     backend: SERVER_BACKEND_LABEL,
     coldStart,
   };
+  if (targetLogit !== undefined && Number.isFinite(targetLogit)) {
+    result.targetLogit = targetLogit;
+  }
+  return result;
 }
 
 export async function computeOcclusion(
@@ -648,21 +760,8 @@ export async function computeOcclusion(
       const idx = start + b;
       const r = Math.floor(idx / gridSize);
       const c = idx % gridSize;
-      const y0 = r * stride;
-      const x0 = c * stride;
-
       const offset = b * pixelsPerImage;
-      batchPixels.set(baseData, offset);
-
-      for (let py = y0; py < y0 + patchSize; py++) {
-        let rowPtr = offset + (py * INPUT_SIZE + x0) * 3;
-        for (let px = 0; px < patchSize; px++) {
-          batchPixels[rowPtr] = 0.5;
-          batchPixels[rowPtr + 1] = 0.5;
-          batchPixels[rowPtr + 2] = 0.5;
-          rowPtr += 3;
-        }
-      }
+      fillOccludedPatch(batchPixels, offset, baseData, r, c, patchSize, stride);
     }
 
     const outTensor = tf.tidy(() => {
@@ -729,6 +828,168 @@ export async function computeOcclusion(
     metric,
     passes: totalPasses,
     batches,
+    patchSize,
+    stride,
+    elapsedMs: Math.round(decoded.decodeMs + (performance.now() - tWork0)),
+  };
+}
+
+export async function computeOcclusionRow(
+  buf: Buffer,
+  row: number,
+  targetClassIndex?: number,
+  baseLogit?: number,
+  baseProb?: number,
+): Promise<OcclusionRowResult> {
+  const patchSize = OCCLUSION_PATCH_SIZE;
+  const stride = OCCLUSION_STRIDE;
+  const gridSize = Math.floor((INPUT_SIZE - patchSize) / stride) + 1; // 9
+
+  if (!Number.isInteger(row) || row < 0 || row >= gridSize) {
+    throw new RangeError(`Invalid occlusion row: ${String(row)}`);
+  }
+
+  const decoded = await decodeImageToRgb(buf);
+  // Skip dummy [1, 160, 160, 3] warmup on cold parallel row instances since
+  // this request immediately executes the real [9, 160, 160, 3] batch.
+  const { model } = await ensureModelLoaded({ skipWarmup: true });
+
+  const tWork0 = performance.now();
+  const pixelsPerImage = INPUT_SIZE * INPUT_SIZE * 3;
+  const { input: baseTensor } = rgbToInputTensor(decoded);
+
+  let baseData: Float32Array;
+  let metric: 'logit' | 'log_prob' = 'logit';
+  let resolvedTargetIdx =
+    typeof targetClassIndex === 'number' &&
+    Number.isInteger(targetClassIndex) &&
+    targetClassIndex >= 0 &&
+    targetClassIndex < NUM_CLASSES
+      ? targetClassIndex
+      : -1;
+  const hasSuppliedBaseLogit =
+    resolvedTargetIdx >= 0 &&
+    typeof baseLogit === 'number' &&
+    Number.isFinite(baseLogit);
+
+  let baseScore = hasSuppliedBaseLogit ? baseLogit : 0;
+  let resolvedBaseProb =
+    typeof baseProb === 'number' &&
+    Number.isFinite(baseProb) &&
+    baseProb >= 0 &&
+    baseProb <= 1
+      ? baseProb
+      : 1;
+
+  try {
+    baseData = (await baseTensor.data()) as Float32Array;
+
+    if (!hasSuppliedBaseLogit) {
+      try {
+        const baseLogitTensor = tf.tidy(() => {
+          const raw = model.execute({ image: baseTensor }, PRE_SOFTMAX_LOGIT_NODE);
+          return Array.isArray(raw) ? raw[0] : raw;
+        });
+        try {
+          const baseLogits = (await baseLogitTensor.data()) as Float32Array;
+          if (resolvedTargetIdx < 0) {
+            resolvedTargetIdx = argmax(baseLogits, NUM_CLASSES);
+          }
+          baseScore = baseLogits[resolvedTargetIdx] ?? 0;
+          resolvedBaseProb = softmaxProbAt(
+            baseLogits,
+            0,
+            NUM_CLASSES,
+            resolvedTargetIdx,
+          );
+        } finally {
+          baseLogitTensor.dispose();
+        }
+      } catch {
+        metric = 'log_prob';
+        const baseProbTensor = tf.tidy(() => {
+          const raw = model.execute({ image: baseTensor });
+          return Array.isArray(raw) ? raw[0] : raw;
+        });
+        try {
+          const baseProbs = (await baseProbTensor.data()) as Float32Array;
+          if (resolvedTargetIdx < 0) {
+            resolvedTargetIdx = argmax(baseProbs, NUM_CLASSES);
+          }
+          resolvedBaseProb = baseProbs[resolvedTargetIdx] ?? 0;
+          baseScore = Math.log(Math.max(1e-7, resolvedBaseProb));
+        } finally {
+          baseProbTensor.dispose();
+        }
+      }
+    }
+  } finally {
+    baseTensor.dispose();
+  }
+
+  const batchPixels = new Float32Array(gridSize * pixelsPerImage);
+  for (let c = 0; c < gridSize; c++) {
+    fillOccludedPatch(
+      batchPixels,
+      c * pixelsPerImage,
+      baseData,
+      row,
+      c,
+      patchSize,
+      stride,
+    );
+  }
+
+  let outData: Float32Array;
+  const outTensor = tf.tidy(() => {
+    const input = tf.tensor4d(
+      batchPixels,
+      [gridSize, INPUT_SIZE, INPUT_SIZE, 3],
+      'float32',
+    );
+    const rawOut =
+      metric === 'logit'
+        ? model.execute({ image: input }, PRE_SOFTMAX_LOGIT_NODE)
+        : model.execute({ image: input });
+    return Array.isArray(rawOut) ? rawOut[0] : rawOut;
+  });
+  try {
+    outData = (await outTensor.data()) as Float32Array;
+  } finally {
+    outTensor.dispose();
+  }
+
+  const drops = new Array<number>(gridSize);
+  const probDrops = new Array<number>(gridSize);
+
+  for (let c = 0; c < gridSize; c++) {
+    const off = c * NUM_CLASSES;
+    if (metric === 'logit') {
+      const occLogit = outData[off + resolvedTargetIdx] ?? 0;
+      drops[c] = Math.max(0, baseScore - occLogit);
+      const occProb = softmaxProbAt(
+        outData,
+        off,
+        NUM_CLASSES,
+        resolvedTargetIdx,
+      );
+      probDrops[c] = Math.max(0, resolvedBaseProb - occProb);
+    } else {
+      const occProb = outData[off + resolvedTargetIdx] ?? 0;
+      const occLogProb = Math.log(Math.max(1e-7, occProb));
+      drops[c] = Math.max(0, baseScore - occLogProb);
+      probDrops[c] = Math.max(0, resolvedBaseProb - occProb);
+    }
+  }
+
+  return {
+    row,
+    gridSize,
+    drops,
+    probDrops,
+    baseLogit: baseScore,
+    baseProb: resolvedBaseProb,
+    metric,
     patchSize,
     stride,
     elapsedMs: Math.round(decoded.decodeMs + (performance.now() - tWork0)),

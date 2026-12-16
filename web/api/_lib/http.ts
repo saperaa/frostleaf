@@ -95,6 +95,7 @@ export function parseTargetClassIndex(
     const url = new URL(request.url);
     const raw =
       url.searchParams.get('targetClassIndex') ??
+      url.searchParams.get('targetClass') ??
       url.searchParams.get('classIndex') ??
       request.headers.get('x-target-class');
     if (raw === null) return undefined;
@@ -108,4 +109,81 @@ export function parseTargetClassIndex(
     return undefined;
   }
   return undefined;
+}
+
+export type ParseRowResult =
+  | { ok: true; row: number | undefined }
+  | { ok: false; response: Response };
+
+export function parseOcclusionRow(
+  request: Request,
+  gridSize = 9,
+): ParseRowResult {
+  try {
+    const url = new URL(request.url);
+    if (!url.searchParams.has('row')) {
+      return { ok: true, row: undefined };
+    }
+    const raw = (url.searchParams.get('row') ?? '').trim();
+    if (!/^\d+$/.test(raw)) {
+      return {
+        ok: false,
+        response: jsonResponse(
+          { error: `Invalid occlusion row. Expected an integer from 0 to ${gridSize - 1}.` },
+          400,
+        ),
+      };
+    }
+    const parsed = Number.parseInt(raw, 10);
+    if (parsed < 0 || parsed >= gridSize) {
+      return {
+        ok: false,
+        response: jsonResponse(
+          { error: `Invalid occlusion row. Expected an integer from 0 to ${gridSize - 1}.` },
+          400,
+        ),
+      };
+    }
+    return { ok: true, row: parsed };
+  } catch {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { error: `Invalid occlusion row. Expected an integer from 0 to ${gridSize - 1}.` },
+        400,
+      ),
+    };
+  }
+}
+
+export function parseOptionalBaseLogit(request: Request): number | undefined {
+  try {
+    const url = new URL(request.url);
+    const raw =
+      url.searchParams.get('baseLogit') ?? request.headers.get('x-base-logit');
+    if (raw === null) return undefined;
+    const trimmed = raw.trim();
+    if (trimmed === '') return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function parseOptionalBaseProb(request: Request): number | undefined {
+  try {
+    const url = new URL(request.url);
+    const raw =
+      url.searchParams.get('baseProb') ?? request.headers.get('x-base-prob');
+    if (raw === null) return undefined;
+    const trimmed = raw.trim();
+    if (trimmed === '') return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 && parsed <= 1
+      ? parsed
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }

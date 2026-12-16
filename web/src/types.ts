@@ -115,6 +115,8 @@ export interface InferenceResult {
   backend: string;
   coldStart?: boolean;
   isLowConfidence: boolean;
+  targetLogit?: number;
+  cached?: boolean;
 }
 
 export type ModelStatus = 'idle' | 'waking' | 'ready' | 'error';

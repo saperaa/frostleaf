@@ -118,6 +118,8 @@ export function DemoSection({
   // Occlusion sensitivity state
   const [heatmap, setHeatmap] = useState<OcclusionHeatmapResult | null>(null);
   const [isComputingHeat, setIsComputingHeat] = useState(false);
+  const [heatProgress, setHeatProgress] = useState(0);
+  const [completedHeatRows, setCompletedHeatRows] = useState(0);
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [heatOpacity, setHeatOpacity] = useState(0.75);
 
@@ -219,6 +221,8 @@ export function DemoSection({
       setCanRetryPrediction(false);
       setHeatmap(null);
       setIsComputingHeat(false);
+      setHeatProgress(0);
+      setCompletedHeatRows(0);
       setIsPredicting(true);
       lastFailedActionRef.current = null;
 
@@ -280,15 +284,34 @@ export function DemoSection({
     setPredictionError(null);
     setCanRetryPrediction(false);
     setIsComputingHeat(true);
+    setHeatProgress(0);
+    setCompletedHeatRows(0);
     setShowHeatmap(true);
     lastFailedActionRef.current = null;
 
     try {
-      const heat = await computeOcclusionHeatmap(blob, top.index);
+      const heat = await computeOcclusionHeatmap(blob, top.index, {
+        sampleId: selectedSampleId,
+        baseLogit: result.targetLogit,
+        baseProb: top.probability,
+        onProgress: (fraction, partial) => {
+          if (currentRun !== runIdRef.current) return;
+          setHeatProgress(fraction);
+          setCompletedHeatRows(
+            partial.completedRows ?? Math.round(fraction * partial.gridSize),
+          );
+          setHeatmap(partial);
+        },
+      });
       if (currentRun !== runIdRef.current) return;
+      setHeatProgress(1);
+      setCompletedHeatRows(heat.gridSize);
       setHeatmap(heat);
     } catch (err) {
       if (currentRun !== runIdRef.current) return;
+      setHeatmap(null);
+      setHeatProgress(0);
+      setCompletedHeatRows(0);
       setPredictionError(
         err instanceof Error ? err.message : 'Could not compute occlusion heatmap.',
       );
@@ -299,7 +322,7 @@ export function DemoSection({
         setIsComputingHeat(false);
       }
     }
-  }, [result]);
+  }, [result, selectedSampleId]);
 
   const handleSampleClick = useCallback(
     (sample: SampleSpecimen) => {
@@ -719,20 +742,21 @@ export function DemoSection({
                     <div>
                       <h4 className="occlusion-title">Occlusion sensitivity</h4>
                       <p className="occlusion-sub">
-                        Slides a 32×32 grey patch at stride 16 (81 patches in 3 batched passes) and
-                        measures the drop in the top class&apos;s pre-softmax logit, normalized to
-                        the peak drop.
+                        Slides a 32×32 grey patch at stride 16 (9×9 grid) and measures the drop in
+                        the top class&apos;s pre-softmax logit, normalized to the peak drop.
                       </p>
                     </div>
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                      {!heatmap ? (
+                      {!heatmap || isComputingHeat ? (
                         <button
                           type="button"
                           className="btn btn--frost btn--sm"
                           disabled={isComputingHeat}
                           onClick={() => void handleComputeHeatmap()}
                         >
-                          {isComputingHeat ? 'Computing heatmap…' : 'Where the model looks'}
+                          {isComputingHeat
+                            ? `Scanning (${completedHeatRows}/9 rows)…`
+                            : 'Where the model looks'}
                         </button>
                       ) : (
                         <button
@@ -747,7 +771,23 @@ export function DemoSection({
                     </div>
                   </div>
 
-                  {heatmap && (
+                  {isComputingHeat && (
+                    <div
+                      className="progress-track"
+                      role="progressbar"
+                      aria-label="Occlusion sensitivity progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(heatProgress * 100)}
+                    >
+                      <div
+                        className="progress-fill"
+                        style={{ width: `${Math.max(8, Math.round(heatProgress * 100))}%` }}
+                      />
+                    </div>
+                  )}
+
+                  {heatmap && !isComputingHeat && (
                     <>
                       <div className="occlusion-slider-row">
                         <label htmlFor="occlusion-opacity">Overlay opacity</label>
@@ -775,8 +815,11 @@ export function DemoSection({
                           {heatmap.maxProbDrop >= 0.0005
                             ? ` (prob -${formatPercent(heatmap.maxProbDrop, 2)})`
                             : ''}{' '}
-                          ({heatmap.passes} patches in {heatmap.batches} batches,{' '}
-                          {(heatmap.elapsedMs / 1000).toFixed(2)} s)
+                          {heatmap.source === 'precomputed'
+                            ? `(precomputed, ${(heatmap.elapsedMs / 1000).toFixed(2)} s)`
+                            : heatmap.source === 'cache'
+                              ? `(cached, ${(heatmap.elapsedMs / 1000).toFixed(2)} s)`
+                              : `(${heatmap.passes} patches in ${heatmap.batches} parallel rows, ${(heatmap.elapsedMs / 1000).toFixed(2)} s)`}
                         </span>
                       </div>
                     </>

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "precompute:heatmaps": "node scripts/precompute_sample_heatmaps.mjs",
+    "build": "node scripts/precompute_sample_heatmaps.mjs && tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit"
   },

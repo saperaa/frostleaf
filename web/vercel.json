@@ -2,6 +2,7 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "fluid": false,
   "functions": {
     "api/**/*.ts": {
       "memory": 2048,
