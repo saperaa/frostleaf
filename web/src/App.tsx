@@ -4,14 +4,22 @@ import type { ResultsData, SampleSpecimen } from './types';
 import { Navbar, SLIDE_SECTIONS } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { DemoSection } from './components/DemoSection';
-import { ResearchStorySection } from './components/ResearchStorySection';
-import { ResultsSection } from './components/ResultsSection';
 import { TeamSection } from './components/TeamSection';
 import { Footer } from './components/Footer';
 import { useReducedMotion } from './hooks/useMotion';
 import { warmModelServer } from './lib/inference';
 
 const Bf16Simulator = lazy(() => import('./components/Bf16Simulator'));
+const ResearchStorySection = lazy(() =>
+  import('./components/ResearchStorySection').then((m) => ({
+    default: m.ResearchStorySection,
+  })),
+);
+const ResultsSection = lazy(() =>
+  import('./components/ResultsSection').then((m) => ({
+    default: m.ResultsSection,
+  })),
+);
 
 function getInitialTheme(): 'dark' | 'light' {
   if (typeof document !== 'undefined') {
@@ -29,13 +37,18 @@ export function App() {
   const [isPresenting, setIsPresenting] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
   const [mountSimulator, setMountSimulator] = useState(false);
+  const [mountStory, setMountStory] = useState(false);
+  const [mountResults, setMountResults] = useState(false);
   const simAnchorRef = useRef<HTMLDivElement | null>(null);
+  const storyAnchorRef = useRef<HTMLDivElement | null>(null);
+  const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const reducedMotion = useReducedMotion();
 
-  // Quietly wake the Vercel model server after hero paint without hurting initial load metrics.
+  // Quietly wake the Vercel model server after hero paint / idle without competing with initial mobile boot.
   useEffect(() => {
     let cancelled = false;
+    let triggered = false;
     let idleId: number | null = null;
     let timerId: number | null = null;
 
@@ -44,23 +57,53 @@ export function App() {
       cancelIdleCallback?: (id: number) => void;
     };
 
+    const cleanupIntent = () => {
+      window.removeEventListener('pointerdown', onIntent);
+      window.removeEventListener('touchstart', onIntent);
+      window.removeEventListener('scroll', onIntent);
+      window.removeEventListener('keydown', onIntent);
+    };
+
     const wake = () => {
       idleId = null;
       timerId = null;
-      if (!cancelled) {
-        void warmModelServer().catch(() => {});
+      if (cancelled || triggered) return;
+      triggered = true;
+      cleanupIntent();
+      void warmModelServer().catch(() => {});
+    };
+
+    const scheduleIdleWake = () => {
+      if (cancelled || triggered) return;
+      if (typeof w.requestIdleCallback === 'function') {
+        idleId = w.requestIdleCallback(wake, { timeout: 2000 });
+      } else {
+        timerId = window.setTimeout(wake, 250);
       }
     };
 
+    function onIntent() {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      scheduleIdleWake();
+    }
+
     const enqueue = () => {
-      if (cancelled) return;
+      if (cancelled || triggered) return;
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
-          if (cancelled) return;
-          if (typeof w.requestIdleCallback === 'function') {
-            idleId = w.requestIdleCallback(wake, { timeout: 2000 });
+          if (cancelled || triggered) return;
+          const isMobile = window.innerWidth < 768;
+          if (isMobile) {
+            window.addEventListener('pointerdown', onIntent, { passive: true, once: true });
+            window.addEventListener('touchstart', onIntent, { passive: true, once: true });
+            window.addEventListener('scroll', onIntent, { passive: true, once: true });
+            window.addEventListener('keydown', onIntent, { passive: true, once: true });
+            timerId = window.setTimeout(scheduleIdleWake, 2500);
           } else {
-            timerId = window.setTimeout(wake, 350);
+            scheduleIdleWake();
           }
         });
       });
@@ -74,36 +117,66 @@ export function App() {
 
     return () => {
       cancelled = true;
+      cleanupIntent();
       window.removeEventListener('load', enqueue);
       if (timerId !== null) window.clearTimeout(timerId);
       if (idleId !== null) w.cancelIdleCallback?.(idleId);
     };
   }, []);
 
-  // Mount the 2,000-weight simulator chunk lazily once scrolled near #simulator or in presentation mode.
+  // Mount below-the-fold heavy sections lazily once scrolled near them, jumped to via hash, or in presentation mode.
   useEffect(() => {
-    if (mountSimulator) return;
-    if (isPresenting || window.location.hash === '#simulator') {
+    const syncFromHash = () => {
+      const hash = window.location.hash;
+      if (hash === '#simulator') setMountSimulator(true);
+      if (hash === '#story') setMountStory(true);
+      if (hash === '#results') setMountResults(true);
+    };
+
+    if (isPresenting) {
       setMountSimulator(true);
+      setMountStory(true);
+      setMountResults(true);
       return;
     }
-    const el = simAnchorRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setMountSimulator(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setMountSimulator(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: '360px 0px' },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [mountSimulator, isPresenting]);
+
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+
+    const observers: IntersectionObserver[] = [];
+    const observeTarget = (
+      alreadyMounted: boolean,
+      el: HTMLDivElement | null,
+      rootMargin: string,
+      mount: () => void,
+    ) => {
+      if (alreadyMounted) return;
+      if (!el || typeof IntersectionObserver === 'undefined') {
+        mount();
+        return;
+      }
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            mount();
+            io.disconnect();
+          }
+        },
+        { rootMargin },
+      );
+      io.observe(el);
+      observers.push(io);
+    };
+
+    observeTarget(mountSimulator, simAnchorRef.current, '360px 0px', () => setMountSimulator(true));
+    observeTarget(mountStory, storyAnchorRef.current, '500px 0px', () => setMountStory(true));
+    observeTarget(mountResults, resultsAnchorRef.current, '500px 0px', () => setMountResults(true));
+
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      for (const io of observers) io.disconnect();
+    };
+  }, [mountSimulator, mountStory, mountResults, isPresenting]);
 
   // Sync theme attribute, persistence, and browser theme-color meta tag.
   useEffect(() => {
@@ -150,9 +223,17 @@ export function App() {
     };
   }, [isPresenting]);
 
-  // Hydrate public JSON endpoints cleanly after mount.
+  // Check public JSON endpoints quietly after load + idle; skip state updates when build-time data already matches.
   useEffect(() => {
     let cancelled = false;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
     async function refreshData() {
       try {
         const [resResp, clsResp, smpResp] = await Promise.all([
@@ -161,25 +242,59 @@ export function App() {
           fetch('/samples/samples.json'),
         ]);
         if (cancelled) return;
+
         if (resResp.ok) {
           const parsedResults = (await resResp.json()) as ResultsData;
-          if (!cancelled) setResults(parsedResults);
+          if (!cancelled && JSON.stringify(parsedResults) !== JSON.stringify(initialResults)) {
+            setResults(parsedResults);
+          }
         }
         if (clsResp.ok) {
           const parsedClasses = (await clsResp.json()) as string[];
-          if (!cancelled) setClasses(parsedClasses);
+          if (!cancelled && JSON.stringify(parsedClasses) !== JSON.stringify(initialClasses)) {
+            setClasses(parsedClasses);
+          }
         }
         if (smpResp.ok) {
           const parsedSamples = (await smpResp.json()) as SampleSpecimen[];
-          if (!cancelled) setSamples(parsedSamples);
+          if (!cancelled && JSON.stringify(parsedSamples) !== JSON.stringify(initialSamples)) {
+            setSamples(parsedSamples);
+          }
         }
       } catch {
         // Keep build-time data if offline.
       }
     }
-    void refreshData();
+
+    const scheduleRefresh = () => {
+      if (cancelled) return;
+      const run = () => {
+        idleId = null;
+        timerId = null;
+        if (!cancelled) void refreshData();
+      };
+      if (typeof w.requestIdleCallback === 'function') {
+        idleId = w.requestIdleCallback(run, { timeout: 3000 });
+      } else {
+        timerId = window.setTimeout(run, 1500);
+      }
+    };
+
+    const onWindowLoad = () => {
+      timerId = window.setTimeout(scheduleRefresh, 2000);
+    };
+
+    if (document.readyState === 'complete') {
+      onWindowLoad();
+    } else {
+      window.addEventListener('load', onWindowLoad, { once: true });
+    }
+
     return () => {
       cancelled = true;
+      window.removeEventListener('load', onWindowLoad);
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (idleId !== null) w.cancelIdleCallback?.(idleId);
     };
   }, []);
 
@@ -265,14 +380,94 @@ export function App() {
           )}
         </div>
 
-        <ResearchStorySection
-          results={results}
-          reducedMotion={reducedMotion}
-          isPresenting={isPresenting}
-          isActiveSlide={slideId === 'story'}
-        />
+        <div ref={storyAnchorRef}>
+          {mountStory ? (
+            <Suspense
+              fallback={
+                <section
+                  id="story"
+                  className={`section slide-section ${slideId === 'story' ? 'is-active-slide' : ''}`}
+                  style={{ minHeight: 720 }}
+                  aria-labelledby="story-heading"
+                >
+                  <div className="container">
+                    <div className="section-header">
+                      <p className="section-kicker">Scroll-told research narrative</p>
+                      <h2 id="story-heading" className="section-title">
+                        From leaf split to frozen weights to the final model
+                      </h2>
+                    </div>
+                  </div>
+                </section>
+              }
+            >
+              <ResearchStorySection
+                results={results}
+                reducedMotion={reducedMotion}
+                isPresenting={isPresenting}
+                isActiveSlide={slideId === 'story'}
+              />
+            </Suspense>
+          ) : (
+            <section
+              id="story"
+              className={`section slide-section ${slideId === 'story' ? 'is-active-slide' : ''}`}
+              style={{ minHeight: 720 }}
+              aria-labelledby="story-heading"
+            >
+              <div className="container">
+                <div className="section-header">
+                  <p className="section-kicker">Scroll-told research narrative</p>
+                  <h2 id="story-heading" className="section-title">
+                    From leaf split to frozen weights to the final model
+                  </h2>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
 
-        <ResultsSection results={results} isActiveSlide={slideId === 'results'} />
+        <div ref={resultsAnchorRef}>
+          {mountResults ? (
+            <Suspense
+              fallback={
+                <section
+                  id="results"
+                  className={`section section--alt slide-section ${slideId === 'results' ? 'is-active-slide' : ''}`}
+                  style={{ minHeight: 760 }}
+                  aria-labelledby="results-heading"
+                >
+                  <div className="container">
+                    <div className="section-header">
+                      <p className="section-kicker">Interactive validation results explorer</p>
+                      <h2 id="results-heading" className="section-title">
+                        Every baseline, seed, and crop class
+                      </h2>
+                    </div>
+                  </div>
+                </section>
+              }
+            >
+              <ResultsSection results={results} isActiveSlide={slideId === 'results'} />
+            </Suspense>
+          ) : (
+            <section
+              id="results"
+              className={`section section--alt slide-section ${slideId === 'results' ? 'is-active-slide' : ''}`}
+              style={{ minHeight: 760 }}
+              aria-labelledby="results-heading"
+            >
+              <div className="container">
+                <div className="section-header">
+                  <p className="section-kicker">Interactive validation results explorer</p>
+                  <h2 id="results-heading" className="section-title">
+                    Every baseline, seed, and crop class
+                  </h2>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
 
         <TeamSection
           results={results}

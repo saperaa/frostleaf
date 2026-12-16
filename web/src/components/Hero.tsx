@@ -32,28 +32,83 @@ export function Hero({
   const primaryMag = useMagnetic<HTMLAnchorElement>(reducedMotion);
   const secondaryMag = useMagnetic<HTMLAnchorElement>(reducedMotion);
 
-  // Lazy-mount WebGL after initial paint so LCP and Lighthouse performance stay fast.
+  // Lazy-mount WebGL after window load & idle (deferring on mobile until user intent or post-load settle)
+  // so the matched SVG specimen paints immediately with zero TBT/CLS.
   useEffect(() => {
     if (reducedMotion) return;
     let cancelled = false;
-    const enable = () => {
-      if (!cancelled) setMountWebgl(true);
-    };
+    let mounted = false;
+    let idleId: number | null = null;
+    let timerId: number | null = null;
+
     const w = window as unknown as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
-    if (typeof w.requestIdleCallback === 'function') {
-      const id = w.requestIdleCallback(enable, { timeout: 650 });
-      return () => {
-        cancelled = true;
-        w.cancelIdleCallback?.(id);
-      };
+
+    const cleanupIntent = () => {
+      window.removeEventListener('pointerdown', onIntent);
+      window.removeEventListener('touchstart', onIntent);
+      window.removeEventListener('scroll', onIntent);
+      window.removeEventListener('keydown', onIntent);
+    };
+
+    const enable = () => {
+      idleId = null;
+      timerId = null;
+      if (cancelled || mounted) return;
+      mounted = true;
+      cleanupIntent();
+      setMountWebgl(true);
+    };
+
+    const scheduleIdleEnable = (timeoutMs: number) => {
+      if (cancelled || mounted) return;
+      if (typeof w.requestIdleCallback === 'function') {
+        idleId = w.requestIdleCallback(enable, { timeout: timeoutMs });
+      } else {
+        timerId = window.setTimeout(enable, 220);
+      }
+    };
+
+    function onIntent() {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      scheduleIdleEnable(600);
     }
-    const timer = window.setTimeout(enable, 220);
+
+    const onWindowLoad = () => {
+      if (cancelled || mounted) return;
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          if (cancelled || mounted) return;
+          if (window.innerWidth < 768) {
+            window.addEventListener('pointerdown', onIntent, { passive: true, once: true });
+            window.addEventListener('touchstart', onIntent, { passive: true, once: true });
+            window.addEventListener('scroll', onIntent, { passive: true, once: true });
+            window.addEventListener('keydown', onIntent, { passive: true, once: true });
+            timerId = window.setTimeout(() => scheduleIdleEnable(1200), 2500);
+          } else {
+            scheduleIdleEnable(650);
+          }
+        });
+      });
+    };
+
+    if (document.readyState === 'complete') {
+      onWindowLoad();
+    } else {
+      window.addEventListener('load', onWindowLoad, { once: true });
+    }
+
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      cleanupIntent();
+      window.removeEventListener('load', onWindowLoad);
+      if (timerId !== null) window.clearTimeout(timerId);
+      if (idleId !== null) w.cancelIdleCallback?.(idleId);
     };
   }, [reducedMotion]);
 

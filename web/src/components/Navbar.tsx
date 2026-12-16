@@ -44,10 +44,6 @@ export function Navbar({
   const progressRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const sections = NAV_ITEMS.map((item) => document.getElementById(item.id)).filter(
-      (el): el is HTMLElement => el !== null,
-    );
-
     let rafId = 0;
     const updateScroll = () => {
       rafId = 0;
@@ -66,7 +62,9 @@ export function Navbar({
         return;
       }
       let current = '';
-      for (const sec of sections) {
+      for (const item of NAV_ITEMS) {
+        const sec = document.getElementById(item.id);
+        if (!sec) continue;
         const rect = sec.getBoundingClientRect();
         if (rect.height > 0 && rect.top <= offset) {
           current = sec.id;
