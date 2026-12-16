@@ -20,7 +20,7 @@ were not touched.
 | 20-image raw JPEG (TF fast IDCT vs Chrome) | — | **20 / 20**, max diff **0.023997** | Note below |
 | 6 built-in demo samples match | 6 / 6 | **6 / 6** (6/6 correct, max diff 0.000095) | PASS |
 | 500-image top-1 agreement (uint8 vs fp32) | report | **498 / 500 (99.60%)** | Reported |
-| Browser inference latency (median / mean) | — | **54.7 ms / 56.8 ms** (`webgl`) | Reported |
+| Browser inference latency (median / mean) | — | **67.3 ms / 67.0 ms** (`webgl`) | Reported |
 
 ### Preprocessing & JPEG decoder note
 

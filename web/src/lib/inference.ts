@@ -1,8 +1,13 @@
 import type * as TfModule from '@tensorflow/tfjs';
-import type { InferenceResult, PredictionItem } from '../types';
+import type { InferenceResult, ModelStatus, PredictionItem } from '../types';
 import { parseClassName } from './labels';
 
 export const MODEL_URL = '/model/model.json';
+export const MODEL_CACHE_VERSION = 'v1';
+export const MODEL_CACHE_PREFIX = 'indexeddb://frostleaf-';
+export const MODEL_CACHE_KEY = `${MODEL_CACHE_PREFIX}${MODEL_CACHE_VERSION}`;
+const MODEL_VERSION_STORAGE_KEY = 'frostleaf-model-version';
+
 export const MODEL_SIZE_MB = 23;
 export const INPUT_SIZE = 160;
 export const LOW_CONFIDENCE_THRESHOLD = 0.6;
@@ -11,10 +16,19 @@ const PRE_SOFTMAX_LOGIT_NODE =
 
 type TfRuntime = typeof TfModule;
 
-interface LoadedEngine {
+export interface LoadedEngine {
   tf: TfRuntime;
   model: TfModule.GraphModel;
   backend: string;
+  fromCache: boolean;
+}
+
+export interface ModelLoadSnapshot {
+  status: ModelStatus;
+  progress: number;
+  backend: string;
+  fromCache: boolean;
+  error: string | null;
 }
 
 export interface OcclusionHeatmapResult {
@@ -26,6 +40,7 @@ export interface OcclusionHeatmapResult {
   metric: 'logit' | 'log_prob';
   elapsedMs: number;
   passes: number;
+  batches: number;
   patchSize: number;
   stride: number;
 }
@@ -33,24 +48,210 @@ export interface OcclusionHeatmapResult {
 let enginePromise: Promise<LoadedEngine> | null = null;
 let loadedEngine: LoadedEngine | null = null;
 
+let modelState: ModelLoadSnapshot = {
+  status: 'idle',
+  progress: 0,
+  backend: '',
+  fromCache: false,
+  error: null,
+};
+
+const stateListeners = new Set<(snapshot: ModelLoadSnapshot) => void>();
+
+function updateModelState(patch: Partial<ModelLoadSnapshot>): void {
+  modelState = { ...modelState, ...patch };
+  for (const listener of stateListeners) {
+    listener(modelState);
+  }
+}
+
+export function getModelState(): ModelLoadSnapshot {
+  return modelState;
+}
+
+export function subscribeModelState(
+  listener: (snapshot: ModelLoadSnapshot) => void,
+): () => void {
+  stateListeners.add(listener);
+  listener(modelState);
+  return () => {
+    stateListeners.delete(listener);
+  };
+}
+
 export interface LoadCallbacks {
   onProgress?: (fraction: number) => void;
-  onWarmupStart?: () => void;
+  onWarmupStart?: (backend: string) => void;
+}
+
+async function tryInitWebGpu(tf: TfRuntime): Promise<boolean> {
+  if (typeof navigator === 'undefined') return false;
+  const gpu = (
+    navigator as Navigator & {
+      gpu?: { requestAdapter?: () => Promise<unknown> };
+    }
+  ).gpu;
+  if (!gpu || typeof gpu.requestAdapter !== 'function') return false;
+
+  try {
+    const adapter = await gpu.requestAdapter();
+    if (!adapter) return false;
+    await import('@tensorflow/tfjs-backend-webgpu');
+    const ok = await tf.setBackend('webgpu');
+    await tf.ready();
+    return Boolean(ok) && tf.getBackend() === 'webgpu';
+  } catch {
+    return false;
+  }
+}
+
+async function tryInitWebGl(tf: TfRuntime): Promise<boolean> {
+  try {
+    const ok = await tf.setBackend('webgl');
+    await tf.ready();
+    return Boolean(ok) && tf.getBackend() === 'webgl';
+  } catch {
+    return false;
+  }
+}
+
+async function tryInitWasm(tf: TfRuntime): Promise<boolean> {
+  try {
+    const [wasmMod, wasmPlain, wasmSimd, wasmThreadedSimd] = await Promise.all([
+      import('@tensorflow/tfjs-backend-wasm'),
+      import('@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm.wasm?url'),
+      import('@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-simd.wasm?url'),
+      import('@tensorflow/tfjs-backend-wasm/dist/tfjs-backend-wasm-threaded-simd.wasm?url'),
+    ]);
+    wasmMod.setWasmPaths({
+      'tfjs-backend-wasm.wasm': wasmPlain.default,
+      'tfjs-backend-wasm-simd.wasm': wasmSimd.default,
+      'tfjs-backend-wasm-threaded-simd.wasm': wasmThreadedSimd.default,
+    });
+    const ok = await tf.setBackend('wasm');
+    await tf.ready();
+    return Boolean(ok) && tf.getBackend() === 'wasm';
+  } catch {
+    return false;
+  }
 }
 
 async function initBackend(tf: TfRuntime): Promise<string> {
-  try {
-    await tf.setBackend('webgl');
-    await tf.ready();
-    if (tf.getBackend() === 'webgl') {
-      return 'WebGL';
-    }
-  } catch {
-    // Fall back to CPU when WebGL is unavailable.
-  }
+  if (await tryInitWebGpu(tf)) return 'WebGPU';
+  if (await tryInitWebGl(tf)) return 'WebGL';
+  if (await tryInitWasm(tf)) return 'WASM';
   await tf.setBackend('cpu');
   await tf.ready();
   return 'CPU';
+}
+
+function readStoredVersion(): string | null {
+  try {
+    return localStorage.getItem(MODEL_VERSION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredVersion(version: string): void {
+  try {
+    localStorage.setItem(MODEL_VERSION_STORAGE_KEY, version);
+  } catch {
+    // Ignore storage errors in private browsing.
+  }
+}
+
+async function syncIndexedDbCache(tf: TfRuntime): Promise<boolean> {
+  if (typeof indexedDB === 'undefined') return false;
+  try {
+    const storedVersion = readStoredVersion();
+    const models = await tf.io.listModels();
+    const keys = Object.keys(models);
+
+    // Remove any stale cached FrostLeaf model versions when MODEL_CACHE_VERSION changes.
+    for (const key of keys) {
+      if (key.startsWith(MODEL_CACHE_PREFIX) && key !== MODEL_CACHE_KEY) {
+        await tf.io.removeModel(key).catch(() => {});
+      }
+    }
+
+    const hasCurrentKey = Object.prototype.hasOwnProperty.call(models, MODEL_CACHE_KEY);
+    if (!hasCurrentKey) return false;
+
+    if (storedVersion && storedVersion !== MODEL_CACHE_VERSION) {
+      await tf.io.removeModel(MODEL_CACHE_KEY).catch(() => {});
+      return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function loadModelWithCache(
+  tf: TfRuntime,
+  onProgress: (fraction: number) => void,
+): Promise<{ model: TfModule.GraphModel; fromCache: boolean }> {
+  const canUseCache = await syncIndexedDbCache(tf);
+
+  if (canUseCache) {
+    try {
+      const cachedModel = await tf.loadGraphModel(MODEL_CACHE_KEY);
+      writeStoredVersion(MODEL_CACHE_VERSION);
+      onProgress(1);
+      return { model: cachedModel, fromCache: true };
+    } catch {
+      // Corrupt or unreadable IndexedDB entry: evict and re-fetch from network.
+      await tf.io.removeModel(MODEL_CACHE_KEY).catch(() => {});
+    }
+  }
+
+  const networkModel = await tf.loadGraphModel(MODEL_URL, {
+    onProgress: (fraction: number) => {
+      onProgress(Math.min(1, Math.max(0, fraction)));
+    },
+  });
+
+  if (typeof indexedDB !== 'undefined') {
+    try {
+      await networkModel.save(MODEL_CACHE_KEY);
+      writeStoredVersion(MODEL_CACHE_VERSION);
+    } catch {
+      // Ignore IndexedDB quota or private-mode failures; inference still works.
+    }
+  }
+
+  return { model: networkModel, fromCache: false };
+}
+
+async function runWarmupInference(
+  tf: TfRuntime,
+  model: TfModule.GraphModel,
+): Promise<boolean> {
+  const warmupOut = tf.tidy(() => {
+    // Warm up both image preprocessing (fromPixels + resizeBilinear + clip) and graph execution
+    // so the very first real leaf classification avoids cold WebGPU/WebGL shader compilation.
+    const dummyInput =
+      typeof ImageData !== 'undefined'
+        ? preprocessPixelsToTensor(tf, new ImageData(256, 256), INPUT_SIZE)
+        : tf.zeros([1, INPUT_SIZE, INPUT_SIZE, 3], 'float32');
+    const output = model.execute({ image: dummyInput });
+    return Array.isArray(output) ? output[0] : output;
+  });
+
+  try {
+    const data = await warmupOut.data();
+    if (data.length !== 38) return false;
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) {
+      if (!Number.isFinite(data[i])) return false;
+      sum += data[i];
+    }
+    return sum > 0.9 && sum < 1.1;
+  } finally {
+    warmupOut.dispose();
+  }
 }
 
 /**
@@ -89,35 +290,191 @@ export async function ensureModelLoaded(
   }
 
   if (!enginePromise) {
+    updateModelState({ status: 'loading', progress: 0, error: null });
+
     enginePromise = (async () => {
       const tf = await import('@tensorflow/tfjs');
-      const backend = await initBackend(tf);
-      const model = await tf.loadGraphModel(MODEL_URL, {
-        onProgress: (fraction: number) => {
-          callbacks.onProgress?.(Math.min(1, Math.max(0, fraction)));
-        },
+      let backend = await initBackend(tf);
+      updateModelState({ backend });
+
+      const reportProgress = (fraction: number) => {
+        updateModelState({ progress: fraction });
+        callbacks.onProgress?.(fraction);
+      };
+
+      const { model: initialModel, fromCache } = await loadModelWithCache(tf, reportProgress);
+      let model = initialModel;
+
+      reportProgress(1);
+      updateModelState({ status: 'warming', backend, fromCache });
+      callbacks.onWarmupStart?.(backend);
+
+      let warmupOk = false;
+      try {
+        warmupOk = await runWarmupInference(tf, model);
+      } catch {
+        warmupOk = false;
+      }
+
+      // Safety fallback if a browser exposes WebGPU but fails on an op in this graph.
+      if (!warmupOk && backend === 'WebGPU') {
+        model.dispose();
+        if (await tryInitWebGl(tf)) {
+          backend = 'WebGL';
+        } else if (await tryInitWasm(tf)) {
+          backend = 'WASM';
+        } else {
+          await tf.setBackend('cpu');
+          await tf.ready();
+          backend = 'CPU';
+        }
+        updateModelState({ status: 'warming', backend });
+        callbacks.onWarmupStart?.(backend);
+        const reloaded = await loadModelWithCache(tf, reportProgress);
+        model = reloaded.model;
+        warmupOk = await runWarmupInference(tf, model);
+      }
+
+      if (!warmupOk) {
+        model.dispose();
+        throw new Error('Model warm-up produced invalid predictions.');
+      }
+
+      loadedEngine = { tf, model, backend, fromCache };
+      updateModelState({
+        status: 'ready',
+        progress: 1,
+        backend,
+        fromCache,
+        error: null,
       });
-
-      callbacks.onProgress?.(1);
-      callbacks.onWarmupStart?.();
-
-      const warmupOut = tf.tidy(() => {
-        const dummy = tf.zeros([1, INPUT_SIZE, INPUT_SIZE, 3], 'float32');
-        const output = model.execute({ image: dummy });
-        return Array.isArray(output) ? output[0] : output;
-      });
-      await warmupOut.data();
-      warmupOut.dispose();
-
-      loadedEngine = { tf, model, backend };
       return loadedEngine;
     })().catch((err) => {
       enginePromise = null;
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Could not load the browser model. Reload the page to try again.';
+      updateModelState({ status: 'error', error: message });
       throw err;
     });
   }
 
   return enginePromise;
+}
+
+/**
+ * Quietly downloads (or restores from IndexedDB) and warms up the model during
+ * browser idle time after the hero has finished rendering. Waits for either the
+ * first visitor interaction (pointer, touch, scroll, or key) or a 6.5 s quiet
+ * post-load window before scheduling requestIdleCallback so initial hero paint
+ * and page-load performance metrics remain unaffected.
+ */
+export function scheduleIdleModelWarmup(): () => void {
+  if (typeof window === 'undefined' || loadedEngine || enginePromise) {
+    return () => {};
+  }
+
+  const connection = (
+    navigator as Navigator & { connection?: { saveData?: boolean } }
+  ).connection;
+  if (connection?.saveData) {
+    return () => {};
+  }
+
+  let disposed = false;
+  let scheduled = false;
+  let idleId: number | null = null;
+  let fallbackTimer: number | null = null;
+  let settleTimer: number | null = null;
+
+  const w = window as unknown as {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+
+  const cleanupListeners = () => {
+    window.removeEventListener('pointerdown', onUserIntent);
+    window.removeEventListener('pointermove', onUserIntent);
+    window.removeEventListener('touchstart', onUserIntent);
+    window.removeEventListener('keydown', onUserIntent);
+    window.removeEventListener('scroll', onUserIntent);
+    document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('load', onWindowLoad);
+  };
+
+  const enqueueIdleLoad = () => {
+    if (disposed || scheduled || loadedEngine || enginePromise) return;
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', onVisible, { once: true });
+      return;
+    }
+    scheduled = true;
+    cleanupListeners();
+    if (settleTimer !== null) {
+      window.clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+
+    const start = () => {
+      idleId = null;
+      fallbackTimer = null;
+      if (disposed || document.hidden || loadedEngine || enginePromise) return;
+      void ensureModelLoaded().catch(() => {});
+    };
+
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(start, { timeout: 2500 });
+    } else {
+      fallbackTimer = window.setTimeout(start, 450);
+    }
+  };
+
+  const onVisible = () => {
+    if (!document.hidden) enqueueIdleLoad();
+  };
+
+  const onUserIntent = () => {
+    // Allow two animation frames so the triggering interaction paints smoothly first.
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        enqueueIdleLoad();
+      });
+    });
+  };
+
+  const armTriggersAfterHeroRender = () => {
+    if (disposed || scheduled) return;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (disposed || scheduled) return;
+        window.addEventListener('pointerdown', onUserIntent, { passive: true, once: true });
+        window.addEventListener('pointermove', onUserIntent, { passive: true, once: true });
+        window.addEventListener('touchstart', onUserIntent, { passive: true, once: true });
+        window.addEventListener('keydown', onUserIntent, { passive: true, once: true });
+        window.addEventListener('scroll', onUserIntent, { passive: true, once: true });
+        settleTimer = window.setTimeout(enqueueIdleLoad, 6500);
+      });
+    });
+  };
+
+  const onWindowLoad = () => {
+    armTriggersAfterHeroRender();
+  };
+
+  if (document.readyState === 'complete') {
+    armTriggersAfterHeroRender();
+  } else {
+    window.addEventListener('load', onWindowLoad, { once: true });
+  }
+
+  return () => {
+    disposed = true;
+    cleanupListeners();
+    if (settleTimer !== null) window.clearTimeout(settleTimer);
+    if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+    if (idleId !== null) w.cancelIdleCallback?.(idleId);
+  };
 }
 
 export async function classifyImageElement(
@@ -173,10 +530,10 @@ function softmaxProbAt(logits: Float32Array, offset: number, length: number, idx
 
 /**
  * Computes browser-side occlusion sensitivity: slides a 32x32 neutral grey (0.5)
- * patch over the preprocessed 160x160 image at stride 16 (9x9 = 81 forward passes)
- * in 3 identical batched WebGL passes of 27. Measures the drop in the top class's
- * pre-softmax logit (falling back to log-probability if the logit node is unavailable),
- * then normalizes the 9x9 sensitivity map to its own max.
+ * patch over the preprocessed 160x160 image at stride 16 (9x9 = 81 occluded images)
+ * executed in 3 identical batched forward passes of 27. Measures the drop in the top
+ * class's pre-softmax logit (falling back to log-probability if the logit node is
+ * unavailable), then normalizes the 9x9 sensitivity map to its own max.
  */
 export async function computeOcclusionHeatmap(
   source: HTMLImageElement | HTMLCanvasElement | ImageBitmap | ImageData,
@@ -220,7 +577,8 @@ export async function computeOcclusionHeatmap(
 
   const drops = new Float32Array(totalPasses);
   const probDrops = new Float32Array(totalPasses);
-  const batchSize = 27; // 3 identical batches of 27 = 81 passes (reuses compiled WebGL shape)
+  const batchSize = 27; // 3 identical batched forward passes of 27 = 81 occluded images
+  const batches = Math.ceil(totalPasses / batchSize);
 
   for (let start = 0; start < totalPasses; start += batchSize) {
     const count = Math.min(batchSize, totalPasses - start);
@@ -301,6 +659,7 @@ export async function computeOcclusionHeatmap(
     metric,
     elapsedMs: Math.round(performance.now() - t0),
     passes: totalPasses,
+    batches,
     patchSize,
     stride,
   };

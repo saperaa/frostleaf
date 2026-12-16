@@ -6,14 +6,17 @@ import {
   type ChangeEvent,
   type DragEvent,
 } from 'react';
-import type { InferenceResult, ModelStatus, ResultsData, SampleSpecimen } from '../types';
+import type { InferenceResult, ResultsData, SampleSpecimen } from '../types';
 import {
   classifyImageElement,
   computeOcclusionHeatmap,
   ensureModelLoaded,
+  getModelState,
   loadImageFromUrl,
   LOW_CONFIDENCE_THRESHOLD,
   MODEL_SIZE_MB,
+  subscribeModelState,
+  type ModelLoadSnapshot,
   type OcclusionHeatmapResult,
 } from '../lib/inference';
 import { formatPercent, parseClassName } from '../lib/labels';
@@ -81,10 +84,18 @@ export function DemoSection({
   const loadedImgRef = useRef<HTMLImageElement | null>(null);
   const runIdRef = useRef(0);
 
-  const [modelStatus, setModelStatus] = useState<ModelStatus>('idle');
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [backend, setBackend] = useState<string>('');
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [modelSnapshot, setModelSnapshot] = useState<ModelLoadSnapshot>(() => getModelState());
+  const {
+    status: modelStatus,
+    progress: loadProgress,
+    backend,
+    fromCache,
+    error: loadError,
+  } = modelSnapshot;
+
+  useEffect(() => {
+    return subscribeModelState(setModelSnapshot);
+  }, []);
 
   const [activePhoto, setActivePhoto] = useState<ActivePhoto | null>(null);
   const [selectedSampleId, setSelectedSampleId] = useState<string | null>(null);
@@ -103,26 +114,7 @@ export function DemoSection({
   const uploadMag = useMagnetic<HTMLButtonElement>(reducedMotion);
 
   const triggerModelLoad = useCallback(async () => {
-    setLoadError(null);
-    setModelStatus((prev) => (prev === 'idle' || prev === 'error' ? 'loading' : prev));
-    try {
-      const engine = await ensureModelLoaded({
-        onProgress: (fraction) => setLoadProgress(fraction),
-        onWarmupStart: () => setModelStatus('warming'),
-      });
-      setBackend(engine.backend);
-      setLoadProgress(1);
-      setModelStatus('ready');
-      return engine;
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'Could not load the browser model. Reload the page to try again.';
-      setLoadError(message);
-      setModelStatus('error');
-      throw err;
-    }
+    return ensureModelLoaded();
   }, []);
 
   // Strict lazy loading: only loads TF.js + 23 MB model once the visitor scrolls into #demo or interacts.
@@ -544,16 +536,19 @@ export function DemoSection({
                     }`}
                     aria-hidden="true"
                   />
-                  {modelStatus === 'idle' && 'Model loads lazily on demand'}
-                  {modelStatus === 'loading' && 'Downloading browser model'}
-                  {modelStatus === 'warming' && 'Warming up WebGL shaders'}
-                  {modelStatus === 'ready' && `Model ready (${backend})`}
+                  {modelStatus === 'idle' && 'Model preloads during idle time or on demand'}
+                  {modelStatus === 'loading' && 'Loading browser model'}
+                  {modelStatus === 'warming' && `Warming up ${backend || 'browser'} runtime`}
+                  {modelStatus === 'ready' &&
+                    `Model ready (${backend}${fromCache ? ', cached' : ''})`}
                   {modelStatus === 'error' && 'Model failed to load'}
                 </span>
                 <span className="tabular" style={{ color: 'var(--ink-muted)' }}>
                   {modelStatus === 'loading'
                     ? `${downloadedMb} / ${MODEL_SIZE_MB}.0 MB (${Math.round(loadProgress * 100)}%)`
-                    : `${MODEL_SIZE_MB} MB uint8`}
+                    : fromCache && modelStatus === 'ready'
+                      ? 'IndexedDB cache'
+                      : `${MODEL_SIZE_MB} MB uint8`}
                 </span>
               </div>
 
@@ -716,7 +711,7 @@ export function DemoSection({
                     <div>
                       <h4 className="occlusion-title">Occlusion sensitivity (in your browser)</h4>
                       <p className="occlusion-sub">
-                        Slides a 32×32 grey patch at stride 16 (81 passes in 3 WebGL batches) and
+                        Slides a 32×32 grey patch at stride 16 (81 patches in 3 batched passes) and
                         measures the drop in the top class&apos;s pre-softmax logit, normalized to
                         the peak drop.
                       </p>
@@ -790,7 +785,8 @@ export function DemoSection({
                           {heatmap.maxProbDrop >= 0.0005
                             ? ` (prob -${formatPercent(heatmap.maxProbDrop, 2)})`
                             : ''}{' '}
-                          ({heatmap.passes} passes, {(heatmap.elapsedMs / 1000).toFixed(2)} s)
+                          ({heatmap.passes} patches in {heatmap.batches} batches,{' '}
+                          {(heatmap.elapsedMs / 1000).toFixed(2)} s)
                         </span>
                       </div>
                     </>

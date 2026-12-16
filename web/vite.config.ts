@@ -48,6 +48,12 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('@tensorflow/tfjs-backend-webgpu')) {
+            return 'tfjs-webgpu';
+          }
+          if (id.includes('@tensorflow/tfjs-backend-wasm')) {
+            return 'tfjs-wasm';
+          }
           if (id.includes('@tensorflow')) {
             return 'tfjs';
           }

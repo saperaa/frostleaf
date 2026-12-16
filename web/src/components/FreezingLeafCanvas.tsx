@@ -319,7 +319,7 @@ export default function FreezingLeafCanvas({
     const isSoftwareRenderer = false;
 
     const resize = () => {
-      const maxDpr = isSoftwareRenderer ? 1.0 : window.innerWidth < 768 ? 1.25 : 1.5;
+      const maxDpr = isSoftwareRenderer ? 1.0 : window.innerWidth < 768 ? 1.0 : 1.5;
       const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const w = Math.max(1, Math.min(1280, Math.floor(canvas.clientWidth * dpr)));
       const h = Math.max(1, Math.min(900, Math.floor(canvas.clientHeight * dpr)));
@@ -352,17 +352,19 @@ export default function FreezingLeafCanvas({
     let rafId = 0;
     let smoothedFrost = frostRef.current;
     let smoothedLight = themeRef.current === 'light' ? 1 : 0;
+    let lastDraw = 0;
     const tStart = performance.now();
 
     const drawSingle = (now: number) => {
+      lastDraw = now;
       const targetFrost = frostRef.current;
       const targetLight = themeRef.current === 'light' ? 1 : 0;
       if (isSoftwareRenderer || reducedMotion) {
         smoothedFrost = targetFrost;
         smoothedLight = targetLight;
       } else {
-        smoothedFrost += (targetFrost - smoothedFrost) * 0.1;
-        smoothedLight += (targetLight - smoothedLight) * 0.14;
+        smoothedFrost += (targetFrost - smoothedFrost) * 0.12;
+        smoothedLight += (targetLight - smoothedLight) * 0.16;
       }
 
       gl.uniform2f(uRes, canvas.width, canvas.height);
@@ -375,7 +377,13 @@ export default function FreezingLeafCanvas({
 
     const drawFrame = (now: number) => {
       if (!document.hidden && isVisible) {
-        drawSingle(now);
+        const transitioning =
+          Math.abs(smoothedFrost - frostRef.current) > 0.003 ||
+          Math.abs(smoothedLight - (themeRef.current === 'light' ? 1 : 0)) > 0.005;
+        const minInterval = transitioning ? 16 : window.innerWidth < 768 ? 66 : 33;
+        if (now - lastDraw >= minInterval || lastDraw === 0) {
+          drawSingle(now);
+        }
       }
       if (!reducedMotion && !isSoftwareRenderer) {
         rafId = window.requestAnimationFrame(drawFrame);

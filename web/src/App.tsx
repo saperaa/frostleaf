@@ -9,6 +9,7 @@ import { ResultsSection } from './components/ResultsSection';
 import { TeamSection } from './components/TeamSection';
 import { Footer } from './components/Footer';
 import { useReducedMotion } from './hooks/useMotion';
+import { scheduleIdleModelWarmup } from './lib/inference';
 
 const Bf16Simulator = lazy(() => import('./components/Bf16Simulator'));
 
@@ -31,6 +32,11 @@ export function App() {
   const simAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const reducedMotion = useReducedMotion();
+
+  // Quietly pre-download (or restore from IndexedDB) and warm up the browser model during idle time after hero paint.
+  useEffect(() => {
+    return scheduleIdleModelWarmup();
+  }, []);
 
   // Mount the 2,000-weight simulator chunk lazily once scrolled near #simulator or in presentation mode.
   useEffect(() => {
