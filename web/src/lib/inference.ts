@@ -6,6 +6,8 @@ export const MODEL_URL = '/model/model.json';
 export const MODEL_SIZE_MB = 23;
 export const INPUT_SIZE = 160;
 export const LOW_CONFIDENCE_THRESHOLD = 0.6;
+const PRE_SOFTMAX_LOGIT_NODE =
+  'StatefulPartitionedCall/frostleaf_final_s42_1/classifier_1/BiasAdd';
 
 type TfRuntime = typeof TfModule;
 
@@ -20,6 +22,8 @@ export interface OcclusionHeatmapResult {
   drops: Float32Array;
   normalized: Float32Array;
   maxDrop: number;
+  maxProbDrop: number;
+  metric: 'logit' | 'log_prob';
   elapsedMs: number;
   passes: number;
   patchSize: number;
@@ -154,10 +158,25 @@ export async function classifyImageElement(
   };
 }
 
+function softmaxProbAt(logits: Float32Array, offset: number, length: number, idx: number): number {
+  let maxVal = -Infinity;
+  for (let j = 0; j < length; j++) {
+    const v = logits[offset + j];
+    if (v > maxVal) maxVal = v;
+  }
+  let sumExp = 0;
+  for (let j = 0; j < length; j++) {
+    sumExp += Math.exp(logits[offset + j] - maxVal);
+  }
+  return Math.exp(logits[offset + idx] - maxVal) / sumExp;
+}
+
 /**
  * Computes browser-side occlusion sensitivity: slides a 32x32 neutral grey (0.5)
  * patch over the preprocessed 160x160 image at stride 16 (9x9 = 81 forward passes)
- * executed in batched WebGL passes, measuring how much the top class probability drops.
+ * in 3 identical batched WebGL passes of 27. Measures the drop in the top class's
+ * pre-softmax logit (falling back to log-probability if the logit node is unavailable),
+ * then normalizes the 9x9 sensitivity map to its own max.
  */
 export async function computeOcclusionHeatmap(
   source: HTMLImageElement | HTMLCanvasElement | ImageBitmap | ImageData,
@@ -177,10 +196,31 @@ export async function computeOcclusionHeatmap(
 
   const baseTensor = preprocessPixelsToTensor(tf, source, INPUT_SIZE);
   const baseData = (await baseTensor.data()) as Float32Array;
+
+  // Prefer the pre-softmax logit node so saturated confident predictions (~100%)
+  // still yield strong, well-resolved spatial sensitivity maps.
+  let metric: 'logit' | 'log_prob' = 'logit';
+  let baseScore = 0;
+  let resolvedBaseProb = baseProb;
+
+  try {
+    const baseLogitTensor = tf.tidy(() => {
+      const raw = model.execute({ image: baseTensor }, PRE_SOFTMAX_LOGIT_NODE);
+      return Array.isArray(raw) ? raw[0] : raw;
+    });
+    const baseLogits = (await baseLogitTensor.data()) as Float32Array;
+    baseLogitTensor.dispose();
+    baseScore = baseLogits[targetClassIndex] ?? 0;
+    resolvedBaseProb = softmaxProbAt(baseLogits, 0, numClasses, targetClassIndex);
+  } catch {
+    metric = 'log_prob';
+    baseScore = Math.log(Math.max(1e-7, baseProb));
+  }
   baseTensor.dispose();
 
   const drops = new Float32Array(totalPasses);
-  const batchSize = 27; // 3 batches of 27 = 81 passes
+  const probDrops = new Float32Array(totalPasses);
+  const batchSize = 27; // 3 identical batches of 27 = 81 passes (reuses compiled WebGL shape)
 
   for (let start = 0; start < totalPasses; start += batchSize) {
     const count = Math.min(batchSize, totalPasses - start);
@@ -209,7 +249,10 @@ export async function computeOcclusionHeatmap(
 
     const outTensor = tf.tidy(() => {
       const input = tf.tensor4d(batchPixels, [count, INPUT_SIZE, INPUT_SIZE, 3], 'float32');
-      const rawOut = model.execute({ image: input });
+      const rawOut =
+        metric === 'logit'
+          ? model.execute({ image: input }, PRE_SOFTMAX_LOGIT_NODE)
+          : model.execute({ image: input });
       return Array.isArray(rawOut) ? rawOut[0] : rawOut;
     });
 
@@ -217,25 +260,35 @@ export async function computeOcclusionHeatmap(
     outTensor.dispose();
 
     for (let b = 0; b < count; b++) {
-      const occProb = outData[b * numClasses + targetClassIndex] ?? 0;
-      drops[start + b] = Math.max(0, baseProb - occProb);
+      const off = b * numClasses;
+      if (metric === 'logit') {
+        const occLogit = outData[off + targetClassIndex] ?? 0;
+        drops[start + b] = Math.max(0, baseScore - occLogit);
+        const occProb = softmaxProbAt(outData, off, numClasses, targetClassIndex);
+        probDrops[start + b] = Math.max(0, resolvedBaseProb - occProb);
+      } else {
+        const occProb = outData[off + targetClassIndex] ?? 0;
+        const occLogProb = Math.log(Math.max(1e-7, occProb));
+        drops[start + b] = Math.max(0, baseScore - occLogProb);
+        probDrops[start + b] = Math.max(0, resolvedBaseProb - occProb);
+      }
     }
 
     onProgress?.(Math.min(1, (start + count) / totalPasses));
-    // Yield one frame so the progress UI paints smoothly without blocking input.
     await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
   }
 
   let maxDrop = 0;
+  let maxProbDrop = 0;
   for (let i = 0; i < totalPasses; i++) {
     if (drops[i] > maxDrop) maxDrop = drops[i];
+    if (probDrops[i] > maxProbDrop) maxProbDrop = probDrops[i];
   }
 
   const normalized = new Float32Array(totalPasses);
   if (maxDrop > 1e-8) {
     for (let i = 0; i < totalPasses; i++) {
-      // Gentle gamma lifts subtle spatial contrast on very confident predictions.
-      normalized[i] = Math.pow(drops[i] / maxDrop, 0.72);
+      normalized[i] = drops[i] / maxDrop;
     }
   }
 
@@ -244,6 +297,8 @@ export async function computeOcclusionHeatmap(
     drops,
     normalized,
     maxDrop,
+    maxProbDrop,
+    metric,
     elapsedMs: Math.round(performance.now() - t0),
     passes: totalPasses,
     patchSize,

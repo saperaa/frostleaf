@@ -313,7 +313,7 @@ export function ResultsSection({ results, isActiveSlide }: ResultsSectionProps) 
                   </strong>
                 </span>
                 <span>
-                  Support: <strong>{inspected.support} validation leaves</strong>
+                  Support: <strong>{inspected.support} validation images</strong>
                 </span>
                 {weakestFiveSet.has(inspected.raw) && (
                   <span style={{ color: 'var(--amber)', fontWeight: 600 }}>Lowest 5 class</span>
@@ -346,12 +346,12 @@ export function ResultsSection({ results, isActiveSlide }: ResultsSectionProps) 
                         onMouseEnter={() => setInspectedRaw(item.raw)}
                         onFocus={() => setInspectedRaw(item.raw)}
                         onClick={() => setInspectedRaw(item.raw)}
-                        title={`${item.parsed.fullLabel}: F1 ${formatScore(item.f1, 4)}, ${item.support} validation leaves`}
+                        title={`${item.parsed.fullLabel}: F1 ${formatScore(item.f1, 4)}, ${item.support} validation images`}
                       >
                         <span className="f1-tile-cond">{item.parsed.condition}</span>
                         <span className="f1-tile-score tabular">{formatScore(item.f1, 3)}</span>
                         <span className="sr-only">
-                          {` (${item.parsed.crop}, exact F1 ${formatScore(item.f1, 4)}, ${item.support} validation leaves)`}
+                          {` (${item.parsed.crop}, exact F1 ${formatScore(item.f1, 4)}, ${item.support} validation images)`}
                         </span>
                       </button>
                     );

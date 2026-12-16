@@ -13,8 +13,6 @@ interface ResearchStoryProps {
 interface MorphBarItem {
   label: string;
   value: number;
-  maxScale: number;
-  minScale: number;
   tone: 'leaf' | 'frost' | 'muted' | 'amber';
   note: string;
   std?: number;
@@ -30,6 +28,10 @@ interface StoryStepSpec {
   headlineFormat: 'score3' | 'score4' | 'pct1' | 'int';
   headlineSuffix: string;
   headlineTone: 'leaf' | 'frost';
+  axisMin: number;
+  axisMax: number;
+  axisTicks: number[];
+  axisLabel: string;
   caption: string;
   bars: MorphBarItem[];
 }
@@ -59,51 +61,48 @@ export function ResearchStorySection({
     const mC1 = rows[4];
     const mC2 = rows[5];
     const rtnGap = three.fp32.val_macro_f1 - three.bf16_rtn.val_macro_f1;
+    const weakestF1 = Math.min(...Object.values(results.per_class_val_seed42).map((c) => c.f1));
 
     return [
       {
         id: 'problem',
         num: '01 / 06',
         title: 'The problem and a leak-free dataset',
-        body: `A wrong diagnosis costs a crop, and rare diseases matter as much as common ones — so every decision uses macro-F1. Because ${dataset.name} often holds multiple photos of the same physical leaf, we split strictly by leaf ID, removed duplicate file hashes, and held out the official test set (${dataset.val_images.toLocaleString()} validation leaves across ${dataset.classes} classes, resized to ${dataset.image_size}×${dataset.image_size} RGB).`,
-        stageTitle: 'Baselines vs. validation scale',
+        body: `Rare crop diseases matter as much as common ones, so model selection uses macro-F1. Because ${dataset.name} often holds several photos of the same physical leaf, we split strictly by leaf ID, removed duplicate file hashes, and held out the official test split (${dataset.val_images.toLocaleString()} validation images across ${dataset.classes} classes, resized to ${dataset.image_size}×${dataset.image_size} RGB).`,
+        stageTitle: 'Baselines vs. final validation floor',
         headlineValue: dataset.val_images,
         headlineFormat: 'int',
-        headlineSuffix: ' val leaves',
+        headlineSuffix: ' val images',
         headlineTone: 'leaf',
-        caption: `Leaf-grouped leak-free validation (${dataset.classes} classes). Even pixel-level logistic regression reaches ${formatScore(logreg.val_macro_f1, 3)} macro-F1, setting our classical floor above majority-class guessing (${formatScore(maj.val_macro_f1, 3)}).`,
+        axisMin: 0.0,
+        axisMax: 1.0,
+        axisTicks: [0.0, 0.25, 0.5, 0.75, 1.0],
+        axisLabel: 'Validation macro-F1 (0.00–1.00)',
+        caption: `Leaf-grouped, leak-free validation (${dataset.classes} classes). Pixel-level logistic regression reaches ${formatScore(logreg.val_macro_f1, 3)} macro-F1 above the ${formatScore(maj.val_macro_f1, 3)} majority-class floor.`,
         bars: [
           {
-            label: 'Majority class floor',
+            label: 'Majority class',
             value: maj.val_macro_f1,
-            minScale: 0,
-            maxScale: 1,
             tone: 'muted',
             note: `Acc ${formatPercent(maj.val_accuracy, 1)}`,
           },
           {
             label: 'Logistic regression (32×32)',
             value: logreg.val_macro_f1,
-            minScale: 0,
-            maxScale: 1,
             tone: 'muted',
             note: `Acc ${formatPercent(logreg.val_accuracy, 1)}`,
           },
           {
-            label: 'Target (ResNet-50 final)',
-            value: finalModel.val_macro_f1_mean,
-            minScale: 0,
-            maxScale: 1,
-            tone: 'leaf',
-            note: `3-seed mean`,
+            label: 'Weakest of 38 classes (seed 42)',
+            value: weakestF1,
+            tone: 'amber',
+            note: 'Per-class floor',
           },
           {
-            label: 'Class balance floor',
-            value: Math.min(...Object.values(results.per_class_val_seed42).map((c) => c.f1)),
-            minScale: 0,
-            maxScale: 1,
-            tone: 'amber',
-            note: 'Weakest of 38 classes',
+            label: 'Final ResNet-50 (3-seed mean)',
+            value: finalModel.val_macro_f1_mean,
+            tone: 'leaf',
+            note: `Acc ${formatPercent(finalModel.val_accuracy_mean, 1)}`,
           },
         ],
       },
@@ -111,89 +110,81 @@ export function ResearchStorySection({
         id: 'abc',
         num: '02 / 06',
         title: 'Three architectures: A vs. B vs. C',
-        body: `Model A trains a 4-block CNN from scratch at lr 1e-3 (${formatScore(mA.val_macro_f1, 3)}). Model B freezes an ImageNet ResNet-50 and trains only the 38-class head (${formatScore(mB.val_macro_f1, 3)}). Model C unfreezes the top convolutional stages (conv5: ${formatScore(mC1.val_macro_f1, 3)}; conv4 + conv5: ${formatScore(mC2.val_macro_f1, 3)}) at a small fine-tuning learning rate.`,
-        stageTitle: 'Architecture ladder (val macro-F1)',
+        body: `Model A is a four-block CNN trained from scratch at lr 1e-3 (${formatScore(mA.val_macro_f1, 3)}). Model B freezes an ImageNet ResNet-50 and trains only the ${dataset.classes}-class head (${formatScore(mB.val_macro_f1, 3)}). Model C unfreezes the top convolutional stages (conv5: ${formatScore(mC1.val_macro_f1, 3)}; conv4 + conv5: ${formatScore(mC2.val_macro_f1, 3)}) for fine-tuning.`,
+        stageTitle: 'Neural model progression',
         headlineValue: mC2.val_macro_f1,
         headlineFormat: 'score3',
         headlineSuffix: ' macro-F1',
         headlineTone: 'leaf',
-        caption: 'All three neural models surpass the classical baseline; unfreezing two ResNet-50 stages adds +0.030 macro-F1 over frozen features.',
+        axisMin: 0.6,
+        axisMax: 1.0,
+        axisTicks: [0.6, 0.7, 0.8, 0.9, 1.0],
+        axisLabel: 'Validation macro-F1 (axis 0.60–1.00)',
+        caption: `All three neural models beat the ${formatScore(logreg.val_macro_f1, 3)} logistic regression baseline; unfreezing conv4 + conv5 adds +${formatScore(mC2.val_macro_f1 - mB.val_macro_f1, 3)} macro-F1 over frozen features.`,
         bars: [
           {
             label: 'Model A: CNN from scratch',
             value: mA.val_macro_f1,
-            minScale: 0.5,
-            maxScale: 1,
             tone: 'muted',
-            note: 'lr 1e-3, 400k params',
+            note: `Acc ${formatPercent(mA.val_accuracy, 1)}`,
           },
           {
             label: 'Model B: ResNet-50 frozen',
             value: mB.val_macro_f1,
-            minScale: 0.5,
-            maxScale: 1,
             tone: 'muted',
-            note: 'head only trains',
+            note: `Acc ${formatPercent(mB.val_accuracy, 1)}`,
           },
           {
             label: 'Model C: conv5 fine-tuned',
             value: mC1.val_macro_f1,
-            minScale: 0.5,
-            maxScale: 1,
             tone: 'leaf',
-            note: '1 stage unfrozen',
+            note: `Acc ${formatPercent(mC1.val_accuracy, 1)}`,
           },
           {
-            label: 'Model C: conv4 + conv5',
+            label: 'Model C: conv4 + conv5 (Phase 3)',
             value: mC2.val_macro_f1,
-            minScale: 0.5,
-            maxScale: 1,
             tone: 'leaf',
-            note: '2 stages unfrozen',
+            note: `Acc ${formatPercent(mC2.val_accuracy, 1)}`,
           },
         ],
       },
       {
         id: 'freeze',
         num: '03 / 06',
-        title: 'The freeze: bf16 RTN drops Model C to ' + formatScore(single.C.bf16_rtn, 3),
-        body: `Storing weights in pure bfloat16 keeps only 7 mantissa bits. In our single-seed screen at lr 1e-5, Model C lost ${formatPercent(single.C.updates_lost_rtn_backbone, 1)} of backbone updates (update ratio ${formatScore(single.C.update_ratio_rtn, 3)}) and plunged from ${formatScore(single.C.fp32, 3)} to ${formatScore(single.C.bf16_rtn, 3)}. Model A (lr 1e-3) took larger steps and lost far less (${formatPercent(single.A.updates_lost_rtn_backbone, 1)} lost, ${formatScore(single.A.fp32, 3)} → ${formatScore(single.A.bf16_rtn, 3)}).`,
+        title: `The freeze: bf16 RTN drops Model C to ${formatScore(single.C.bf16_rtn, 3)}`,
+        body: `Storing weights in pure bfloat16 keeps only 7 mantissa bits. In our single-seed screen at lr 1e-5, Model C lost ${formatPercent(single.C.updates_lost_rtn_backbone, 1)} of backbone updates (update ratio ${formatScore(single.C.update_ratio_rtn, 3)}) and dropped from ${formatScore(single.C.fp32, 3)} to ${formatScore(single.C.bf16_rtn, 3)}. Model A (trained from scratch at lr 1e-3) was far less affected (${formatPercent(single.A.updates_lost_rtn_backbone, 1)} lost, ${formatScore(single.A.fp32, 3)} to ${formatScore(single.A.bf16_rtn, 3)}).`,
         stageTitle: 'Single-seed screen: Model C vs. Model A',
         headlineValue: single.C.updates_lost_rtn_backbone * 100,
         headlineFormat: 'pct1',
         headlineSuffix: ' updates lost',
         headlineTone: 'frost',
-        caption: single.note + '. Pure-bf16 RTN silently discards almost every fine-tuning update with zero errors or NaNs.',
+        axisMin: 0.6,
+        axisMax: 1.0,
+        axisTicks: [0.6, 0.7, 0.8, 0.9, 1.0],
+        axisLabel: 'Validation macro-F1 (axis 0.60–1.00)',
+        caption: `${single.note}. Pure-bf16 round-to-nearest silently discards almost all fine-tuning updates without raising errors or NaNs.`,
         bars: [
           {
             label: 'Model C (fp32 reference)',
             value: single.C.fp32,
-            minScale: 0.65,
-            maxScale: 1,
             tone: 'leaf',
             note: '0.0% lost',
           },
           {
             label: 'Model C (bf16 RTN)',
             value: single.C.bf16_rtn,
-            minScale: 0.65,
-            maxScale: 1,
             tone: 'frost',
             note: `${formatPercent(single.C.updates_lost_rtn_backbone, 1)} lost`,
           },
           {
             label: 'Model A (fp32 reference)',
             value: single.A.fp32,
-            minScale: 0.65,
-            maxScale: 1,
             tone: 'muted',
-            note: 'lr 1e-3 scratch',
+            note: 'from scratch',
           },
           {
             label: 'Model A (bf16 RTN)',
             value: single.A.bf16_rtn,
-            minScale: 0.65,
-            maxScale: 1,
             tone: 'frost',
             note: `${formatPercent(single.A.updates_lost_rtn_backbone, 1)} lost`,
           },
@@ -203,48 +194,37 @@ export function ResearchStorySection({
         id: 'twist',
         num: '04 / 06',
         title: `The twist: with a trained head, the cost is ${formatScore(rtnGap, 3)}`,
-        body: `Honest science requires checking confounds. In step 3, Model C began with a random classifier head that froze alongside the backbone. Re-running across 3 seeds from Model B's trained weights proves the freeze mechanism is real (${formatPercent(three.bf16_rtn.updates_lost_backbone, 1)} of backbone updates lost, ratio ${formatScore(three.bf16_rtn.update_ratio, 3)}), yet the macro-F1 drop shrinks to ${formatScore(rtnGap, 3)} (${formatScore(three.bf16_rtn.val_macro_f1, 4)} vs. ${formatScore(three.fp32.val_macro_f1, 4)}): the largest 3% of updates carry two-thirds of the gain.`,
+        body: `In chapter 3, Model C started with a random head that froze alongside the backbone. Re-running across 3 seeds from Model B's trained weights confirms the freeze mechanism (${formatPercent(three.bf16_rtn.updates_lost_backbone, 1)} of backbone updates lost, update ratio ${formatScore(three.bf16_rtn.update_ratio, 3)}), yet the macro-F1 cost shrinks to ${formatScore(rtnGap, 3)} (${formatScore(three.bf16_rtn.val_macro_f1, 4)} vs. ${formatScore(three.fp32.val_macro_f1, 4)}): round-to-nearest still keeps about two thirds of fine-tuning's gain over Model B while applying under a tenth of the intended update.`,
         stageTitle: '3-seed confirmation from trained Model B',
         headlineValue: rtnGap,
         headlineFormat: 'score3',
         headlineSuffix: ' F1 gap',
         headlineTone: 'frost',
-        caption: 'Zoomed axis (0.94–0.98) with ±1 std whiskers over seeds 42–44. Fine-tuning is throttled, not dead, once the head is already trained.',
+        axisMin: 0.93,
+        axisMax: 0.98,
+        axisTicks: [0.93, 0.94, 0.95, 0.96, 0.97, 0.98],
+        axisLabel: 'Validation macro-F1 (axis 0.93–0.98)',
+        caption: `${three.note}. Whiskers show ±1 sample std over seeds 42–44; fine-tuning is throttled rather than stopped once the head is trained.`,
         bars: [
           {
             label: 'Model B (frozen start)',
             value: mB.val_macro_f1,
-            minScale: 0.935,
-            maxScale: 0.98,
             tone: 'muted',
-            note: 'starting point',
-          },
-          {
-            label: 'Model C — fp32 (3 seeds)',
-            value: three.fp32.val_macro_f1,
-            std: three.fp32.std,
-            minScale: 0.935,
-            maxScale: 0.98,
-            tone: 'leaf',
-            note: 'ratio 1.000',
+            note: 'starting weights',
           },
           {
             label: 'Model C — bf16 RTN (3 seeds)',
             value: three.bf16_rtn.val_macro_f1,
             std: three.bf16_rtn.std,
-            minScale: 0.935,
-            maxScale: 0.98,
             tone: 'frost',
-            note: `${formatPercent(three.bf16_rtn.updates_lost_backbone, 1)} lost`,
+            note: `${formatPercent(three.bf16_rtn.updates_lost_backbone, 1)} lost, ratio ${formatScore(three.bf16_rtn.update_ratio, 3)}`,
           },
           {
-            label: 'Model C — bf16 SR (preview)',
-            value: three.bf16_sr.val_macro_f1,
-            std: three.bf16_sr.std,
-            minScale: 0.935,
-            maxScale: 0.98,
-            tone: 'muted',
-            note: 'next step',
+            label: 'Model C — fp32 (3 seeds)',
+            value: three.fp32.val_macro_f1,
+            std: three.fp32.std,
+            tone: 'leaf',
+            note: `0.0% lost, ratio ${formatScore(three.fp32.update_ratio, 3)}`,
           },
         ],
       },
@@ -252,48 +232,44 @@ export function ResearchStorySection({
         id: 'fix',
         num: '05 / 06',
         title: 'The fix: stochastic rounding matches fp32',
-        body: `Instead of always snapping small updates back to zero, stochastic rounding jumps to the next bf16 grid point with probability |Δw| / ULP. Every single step still leaves ${formatPercent(three.bf16_sr.updates_lost_backbone, 1)} of weights unchanged, yet the expected update ratio is exactly ${formatScore(three.bf16_sr.update_ratio, 3)}. Across 3 seeds, bf16 SR reaches ${formatScore(three.bf16_sr.val_macro_f1, 4)} ± ${formatScore(three.bf16_sr.std, 4)} — indistinguishable from fp32 (${formatScore(three.fp32.val_macro_f1, 4)}) at half the weight storage.`,
-        stageTitle: 'Stochastic rounding thaws fine-tuning',
+        body: `Instead of always snapping small updates back to zero, stochastic rounding jumps to the next bf16 grid value with probability equal to the discarded fraction. Each step still leaves ${formatPercent(three.bf16_sr.updates_lost_backbone, 1)} of backbone weights unchanged, yet the expected update ratio is ${formatScore(three.bf16_sr.update_ratio, 3)}. Across 3 seeds from Model B, bf16 SR reaches ${formatScore(three.bf16_sr.val_macro_f1, 4)} ± ${formatScore(three.bf16_sr.std, 4)} — matching fp32 (${formatScore(three.fp32.val_macro_f1, 4)} ± ${formatScore(three.fp32.std, 4)}) at the same 16-bit weight storage cost.`,
+        stageTitle: '3-seed precision comparison (from Model B)',
         headlineValue: three.bf16_sr.val_macro_f1,
         headlineFormat: 'score4',
         headlineSuffix: ' bf16 SR F1',
         headlineTone: 'leaf',
-        caption: 'Exact same 16-bit weight footprint as bf16 RTN, zero accuracy penalty versus fp32.',
+        axisMin: 0.93,
+        axisMax: 0.98,
+        axisTicks: [0.93, 0.94, 0.95, 0.96, 0.97, 0.98],
+        axisLabel: 'Validation macro-F1 (axis 0.93–0.98)',
+        caption: `All four bars share the 0.93–0.98 axis and start from Model B. Stochastic rounding also matched fp32 in the earlier random-head single-seed screen (${formatScore(single.C.bf16_sr, 3)} vs. ${formatScore(single.C.fp32, 3)}).`,
         bars: [
           {
-            label: 'bf16 RTN (frozen)',
+            label: 'Model B (frozen start)',
+            value: mB.val_macro_f1,
+            tone: 'muted',
+            note: 'starting weights',
+          },
+          {
+            label: 'Model C — bf16 RTN (3 seeds)',
             value: three.bf16_rtn.val_macro_f1,
             std: three.bf16_rtn.std,
-            minScale: 0.935,
-            maxScale: 0.98,
             tone: 'frost',
             note: `ratio ${formatScore(three.bf16_rtn.update_ratio, 3)}`,
           },
           {
-            label: 'bf16 Stochastic (thawed)',
+            label: 'Model C — bf16 SR (3 seeds)',
             value: three.bf16_sr.val_macro_f1,
             std: three.bf16_sr.std,
-            minScale: 0.935,
-            maxScale: 0.98,
             tone: 'leaf',
             note: `ratio ${formatScore(three.bf16_sr.update_ratio, 3)}`,
           },
           {
-            label: 'fp32 reference',
+            label: 'Model C — fp32 (3 seeds)',
             value: three.fp32.val_macro_f1,
             std: three.fp32.std,
-            minScale: 0.935,
-            maxScale: 0.98,
             tone: 'leaf',
             note: `ratio ${formatScore(three.fp32.update_ratio, 3)}`,
-          },
-          {
-            label: 'Single-seed C (bf16 SR)',
-            value: single.C.bf16_sr,
-            minScale: 0.935,
-            maxScale: 0.98,
-            tone: 'leaf',
-            note: 'matches fp32 0.957',
           },
         ],
       },
@@ -301,19 +277,21 @@ export function ResearchStorySection({
         id: 'final',
         num: '06 / 06',
         title: 'The final deployed model',
-        body: `Combining our ablations — conv4 + conv5 unfrozen, Adam at lr 1e-4, batch 32, balanced class weights, flip + rotate augmentation, and fp32 precision — produces ${formatScore(finalModel.val_macro_f1_mean, 4)} ± ${formatScore(finalModel.val_macro_f1_std, 4)} validation macro-F1 (${formatPercent(finalModel.val_accuracy_mean, 2)} accuracy) across ${finalModel.seeds.length} seeds. Seed ${finalModel.seeds[0]?.seed} is exported as a 23 MB uint8 TensorFlow.js graph model running above in your browser.`,
+        body: `Our final recipe (${finalModel.name}, ${finalModel.config}) reaches ${formatScore(finalModel.val_macro_f1_mean, 4)} ± ${formatScore(finalModel.val_macro_f1_std, 4)} validation macro-F1 (${formatPercent(finalModel.val_accuracy_mean, 2)} ± ${(finalModel.val_accuracy_std * 100).toFixed(2)}% accuracy) across ${finalModel.seeds.length} seeds. The browser demo runs ${finalModel.website_model}.`,
         stageTitle: 'Final 3-seed validation runs',
         headlineValue: finalModel.val_macro_f1_mean,
         headlineFormat: 'score4',
         headlineSuffix: ` ± ${formatScore(finalModel.val_macro_f1_std, 4)}`,
         headlineTone: 'leaf',
-        caption: `${finalModel.name} (${finalModel.config}). Zoomed to 0.96–1.00 across seeds 42, 43, and 44.`,
+        axisMin: 0.96,
+        axisMax: 1.0,
+        axisTicks: [0.96, 0.97, 0.98, 0.99, 1.0],
+        axisLabel: 'Validation macro-F1 (axis 0.96–1.00)',
+        caption: `${finalModel.name} (${finalModel.config}). All four bars share the 0.96–1.00 axis.`,
         bars: [
           ...finalModel.seeds.map((s) => ({
             label: `Seed ${s.seed} (${s.epochs} epochs)`,
             value: s.val_macro_f1,
-            minScale: 0.96,
-            maxScale: 1.0,
             tone: 'leaf' as const,
             note: `Acc ${formatPercent(s.val_accuracy, 2)}`,
           })),
@@ -321,8 +299,6 @@ export function ResearchStorySection({
             label: '3-seed mean ± std',
             value: finalModel.val_macro_f1_mean,
             std: finalModel.val_macro_f1_std,
-            minScale: 0.96,
-            maxScale: 1.0,
             tone: 'leaf',
             note: `± ${formatScore(finalModel.val_macro_f1_std, 4)}`,
           },
@@ -372,6 +348,18 @@ export function ResearchStorySection({
     if (tone === 'amber') return 'var(--amber)';
     return 'var(--bar-muted)';
   };
+
+  // Shared horizontal coordinate system for ALL bars inside the active chapter
+  const plotLeft = 6;
+  const plotW = 354;
+  const rowPitch = 56;
+  const topY = 12;
+  const barsBottomY = topY + current.bars.length * rowPitch;
+  const axisY = barsBottomY + 6;
+  const svgHeight = axisY + 38;
+  const axisSpan = Math.max(1e-6, current.axisMax - current.axisMin);
+  const valToX = (v: number) =>
+    plotLeft + Math.max(0, Math.min(1, (v - current.axisMin) / axisSpan)) * plotW;
 
   return (
     <section
@@ -433,31 +421,72 @@ export function ResearchStorySection({
               </div>
 
               <svg
-                viewBox="0 0 540 248"
+                viewBox={`0 0 548 ${svgHeight}`}
                 role="img"
-                aria-label={`${current.stageTitle}: ${current.bars.map((b) => `${b.label} ${b.value}`).join(', ')}`}
+                aria-label={`${current.stageTitle} (${current.axisLabel}): ${current.bars.map((b) => `${b.label} ${b.value}`).join(', ')}`}
                 style={{ width: '100%', height: 'auto' }}
               >
-                {current.bars.map((bar, idx) => {
-                  const y = 16 + idx * 56;
-                  const frac = Math.max(
-                    0.02,
-                    Math.min(1, (bar.value - bar.minScale) / Math.max(1e-6, bar.maxScale - bar.minScale)),
+                {/* Shared vertical gridlines & axis ticks */}
+                {current.axisTicks.map((tick, tIdx) => {
+                  const x = valToX(tick);
+                  const isFirst = tIdx === 0;
+                  return (
+                    <g key={tick}>
+                      <line
+                        x1={x}
+                        y1={topY}
+                        x2={x}
+                        y2={axisY}
+                        stroke={isFirst ? 'var(--border-strong)' : 'var(--border)'}
+                        strokeDasharray={isFirst ? undefined : '2 3'}
+                        strokeWidth="1"
+                      />
+                      <text
+                        x={x}
+                        y={axisY + 15}
+                        textAnchor={isFirst ? 'start' : tIdx === current.axisTicks.length - 1 ? 'end' : 'middle'}
+                        fontSize="11"
+                        fill="var(--ink-muted)"
+                        fontFamily="IBM Plex Sans, sans-serif"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {tick.toFixed(2)}
+                      </text>
+                    </g>
                   );
-                  const plotW = 350;
-                  const barW = frac * plotW;
+                })}
+                <line
+                  x1={plotLeft}
+                  y1={axisY}
+                  x2={plotLeft + plotW}
+                  y2={axisY}
+                  stroke="var(--border-strong)"
+                  strokeWidth="1"
+                />
+                <text
+                  x={plotLeft}
+                  y={axisY + 32}
+                  fontSize="11"
+                  fill="var(--ink-muted)"
+                  fontFamily="IBM Plex Sans, sans-serif"
+                >
+                  {current.axisLabel}
+                </text>
+
+                {current.bars.map((bar, idx) => {
+                  const y = topY + idx * rowPitch;
+                  const barEnd = valToX(bar.value);
+                  const barW = Math.max(3, barEnd - plotLeft);
                   const col = barColor(bar.tone);
 
-                  const stdPx =
-                    bar.std && bar.maxScale > bar.minScale
-                      ? (bar.std / (bar.maxScale - bar.minScale)) * plotW
-                      : 0;
+                  const loX = bar.std ? valToX(bar.value - bar.std) : 0;
+                  const hiX = bar.std ? valToX(bar.value + bar.std) : 0;
 
                   return (
-                    <g key={idx}>
+                    <g key={`${current.id}-${bar.label}`}>
                       <text
-                        x="0"
-                        y={y + 12}
+                        x={plotLeft}
+                        y={y + 13}
                         fontSize="12.5"
                         fontWeight="500"
                         fill="var(--ink)"
@@ -466,10 +495,10 @@ export function ResearchStorySection({
                         {bar.label}
                       </text>
                       <text
-                        x="538"
-                        y={y + 12}
+                        x="544"
+                        y={y + 13}
                         textAnchor="end"
-                        fontSize="12"
+                        fontSize="11.5"
                         fill="var(--ink-muted)"
                         fontFamily="IBM Plex Sans, sans-serif"
                         style={{ fontVariantNumeric: 'tabular-nums' }}
@@ -477,51 +506,51 @@ export function ResearchStorySection({
                         {bar.note}
                       </text>
 
-                      {/* Background track */}
+                      {/* Background track spanning shared axis */}
                       <rect
-                        x="0"
-                        y={y + 20}
+                        x={plotLeft}
+                        y={y + 21}
                         width={plotW}
                         height="16"
                         rx="3"
                         fill="var(--bar-track)"
                       />
 
-                      {/* Animated morphing bar */}
+                      {/* Animated bar strictly on shared axis */}
                       <rect
                         className="morph-bar"
-                        x="0"
-                        y={y + 20}
+                        x={plotLeft}
+                        y={y + 21}
                         width={barW}
                         height="16"
                         rx="3"
                         fill={col}
                       />
 
-                      {/* Optional ±1 std whisker */}
-                      {stdPx > 1.5 && (
+                      {/* Optional ±1 std whisker on exact same shared axis */}
+                      {bar.std && hiX - loX > 1.5 && (
                         <g>
                           <line
-                            x1={Math.max(0, barW - stdPx)}
-                            y1={y + 28}
-                            x2={Math.min(plotW, barW + stdPx)}
-                            y2={y + 28}
+                            x1={loX}
+                            y1={y + 29}
+                            x2={hiX}
+                            y2={y + 29}
                             stroke="var(--ink)"
                             strokeWidth="2"
                           />
                           <line
-                            x1={Math.max(0, barW - stdPx)}
-                            y1={y + 23}
-                            x2={Math.max(0, barW - stdPx)}
-                            y2={y + 33}
+                            x1={loX}
+                            y1={y + 24}
+                            x2={loX}
+                            y2={y + 34}
                             stroke="var(--ink)"
                             strokeWidth="1.8"
                           />
                           <line
-                            x1={Math.min(plotW, barW + stdPx)}
-                            y1={y + 23}
-                            x2={Math.min(plotW, barW + stdPx)}
-                            y2={y + 33}
+                            x1={hiX}
+                            y1={y + 24}
+                            x2={hiX}
+                            y2={y + 34}
                             stroke="var(--ink)"
                             strokeWidth="1.8"
                           />
@@ -529,9 +558,9 @@ export function ResearchStorySection({
                       )}
 
                       <text
-                        x={plotW + 12}
-                        y={y + 33}
-                        fontSize="13.5"
+                        x={plotLeft + plotW + 12}
+                        y={y + 34}
+                        fontSize="13"
                         fontWeight="600"
                         fill={col}
                         fontFamily="IBM Plex Sans, sans-serif"

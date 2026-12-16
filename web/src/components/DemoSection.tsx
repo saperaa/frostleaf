@@ -37,32 +37,32 @@ interface ActivePhoto {
 
 function heatRgba(v: number): [number, number, number, number] {
   const t = Math.max(0, Math.min(1, v));
-  if (t < 0.08) return [0, 0, 0, 0];
-  // Scientific perceptual ramp: frost cyan -> emerald -> amber -> crimson
-  if (t < 0.38) {
-    const u = (t - 0.08) / 0.3;
+  if (t < 0.1) return [0, 0, 0, 0];
+  // Scientific perceptual ramp: frost cyan -> emerald -> bright amber -> vivid crimson
+  if (t < 0.36) {
+    const u = (t - 0.1) / 0.26;
     return [
       Math.round(56 * (1 - u) + 52 * u),
       Math.round(189 * (1 - u) + 211 * u),
       Math.round(248 * (1 - u) + 153 * u),
-      Math.round(45 + 120 * u),
+      Math.round(55 + 115 * u),
     ];
   }
-  if (t < 0.72) {
-    const u = (t - 0.38) / 0.34;
+  if (t < 0.68) {
+    const u = (t - 0.36) / 0.32;
     return [
       Math.round(52 * (1 - u) + 251 * u),
       Math.round(211 * (1 - u) + 191 * u),
       Math.round(153 * (1 - u) + 36 * u),
-      Math.round(165 + 55 * u),
+      Math.round(170 + 48 * u),
     ];
   }
-  const u = (t - 0.72) / 0.28;
+  const u = (t - 0.68) / 0.32;
   return [
     Math.round(251 * (1 - u) + 239 * u),
     Math.round(191 * (1 - u) + 68 * u),
     Math.round(36 * (1 - u) + 68 * u),
-    Math.round(220 + 35 * u),
+    Math.round(218 + 37 * u),
   ];
 }
 
@@ -237,10 +237,13 @@ export function DemoSection({
     }
 
     ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx, dy, dw, dh);
+    ctx.clip();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     if ('filter' in ctx) {
-      ctx.filter = 'blur(7px)';
+      ctx.filter = 'blur(6px)';
     }
     ctx.drawImage(small, dx, dy, dw, dh);
     ctx.restore();
@@ -713,8 +716,9 @@ export function DemoSection({
                     <div>
                       <h4 className="occlusion-title">Occlusion sensitivity (in your browser)</h4>
                       <p className="occlusion-sub">
-                        Slides a 32×32 grey patch at stride 16 (81 forward passes) to measure
-                        where hiding pixels drops top-class probability most.
+                        Slides a 32×32 grey patch at stride 16 (81 passes in 3 WebGL batches) and
+                        measures the drop in the top class&apos;s pre-softmax logit, normalized to
+                        the peak drop.
                       </p>
                     </div>
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -779,10 +783,14 @@ export function DemoSection({
                       </div>
                       <div className="occlusion-scale-bar" aria-hidden="true" />
                       <div className="occlusion-scale-labels tabular">
-                        <span>No drop</span>
+                        <span>No drop (0.0)</span>
                         <span>
-                          Peak probability drop: {formatPercent(heatmap.maxDrop, 2)} (
-                          {heatmap.passes} passes, {heatmap.elapsedMs} ms)
+                          Peak {heatmap.metric === 'logit' ? 'logit' : 'log-prob'} drop:{' '}
+                          <strong>-{heatmap.maxDrop.toFixed(2)}</strong>
+                          {heatmap.maxProbDrop >= 0.0005
+                            ? ` (prob -${formatPercent(heatmap.maxProbDrop, 2)})`
+                            : ''}{' '}
+                          ({heatmap.passes} passes, {(heatmap.elapsedMs / 1000).toFixed(2)} s)
                         </span>
                       </div>
                     </>

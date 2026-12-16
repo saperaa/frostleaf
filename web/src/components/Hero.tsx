@@ -207,7 +207,7 @@ export function Hero({
               </span>
               <span className="hero-stat-label">
                 Val macro-F1 ({finalModel.seeds.length} seeds, {dataset.val_images.toLocaleString()}{' '}
-                leaves)
+                val images)
               </span>
             </div>
             <div>

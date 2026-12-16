@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { initialClasses, initialResults, initialSamples } from 'virtual:frostleaf-data';
 import type { ResultsData, SampleSpecimen } from './types';
 import { Navbar, SLIDE_SECTIONS } from './components/Navbar';
@@ -27,8 +27,35 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(getInitialTheme);
   const [isPresenting, setIsPresenting] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [mountSimulator, setMountSimulator] = useState(false);
+  const simAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const reducedMotion = useReducedMotion();
+
+  // Mount the 2,000-weight simulator chunk lazily once scrolled near #simulator or in presentation mode.
+  useEffect(() => {
+    if (mountSimulator) return;
+    if (isPresenting || window.location.hash === '#simulator') {
+      setMountSimulator(true);
+      return;
+    }
+    const el = simAnchorRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setMountSimulator(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setMountSimulator(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '360px 0px' },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [mountSimulator, isPresenting]);
 
   // Sync theme attribute, persistence, and browser theme-color meta tag.
   useEffect(() => {
@@ -151,26 +178,44 @@ export function App() {
           isActiveSlide={slideId === 'demo'}
         />
 
-        <Suspense
-          fallback={
+        <div ref={simAnchorRef}>
+          {mountSimulator ? (
+            <Suspense
+              fallback={
+                <section
+                  id="simulator"
+                  className={`section section--alt slide-section ${slideId === 'simulator' ? 'is-active-slide' : ''}`}
+                  style={{ minHeight: 620 }}
+                >
+                  <div className="container">
+                    <p style={{ color: 'var(--ink-muted)' }}>Loading live bf16 simulator…</p>
+                  </div>
+                </section>
+              }
+            >
+              <Bf16Simulator
+                results={results}
+                reducedMotion={reducedMotion}
+                theme={theme}
+                isActiveSlide={slideId === 'simulator'}
+              />
+            </Suspense>
+          ) : (
             <section
               id="simulator"
               className={`section section--alt slide-section ${slideId === 'simulator' ? 'is-active-slide' : ''}`}
-              style={{ minHeight: 540 }}
+              style={{ minHeight: 620 }}
+              aria-label="Live bf16 rounding simulator"
             >
               <div className="container">
-                <p style={{ color: 'var(--ink-muted)' }}>Loading live bf16 simulator…</p>
+                <p className="section-kicker">Real IEEE-754 bit-level arithmetic in your browser</p>
+                <h2 className="section-title">
+                  Live <span className="mono">bf16</span> rounding simulator
+                </h2>
               </div>
             </section>
-          }
-        >
-          <Bf16Simulator
-            results={results}
-            reducedMotion={reducedMotion}
-            theme={theme}
-            isActiveSlide={slideId === 'simulator'}
-          />
-        </Suspense>
+          )}
+        </div>
 
         <ResearchStorySection
           results={results}
