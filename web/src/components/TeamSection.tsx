@@ -10,7 +10,7 @@ interface TeamSectionProps {
 const BUILT_BY_MEMBER: Record<string, string> = {
   'Mohamed Alaa':
     'Training pipeline (src/train.py), EDA & classical baselines, 3-seed final runs, and browser deployment.',
-  Homd11:
+  'Ahmed Yasser':
     'Models A, B, and C (src/models.py), pure-bf16 rounding & stochastic rounding (src/precision.py), and 3-seed H1/H2.',
   'Mohamed Mostafa':
     'Leaf-grouped leak-free splits (src/data.py), PlantVillage/PlantDoc loaders, and run-comparison scripts.',
