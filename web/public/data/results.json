@@ -1,0 +1,316 @@
+{
+ "note": "Validation results only. Test-set and PlantDoc numbers are added after #28.",
+ "dataset": {
+  "name": "PlantVillage (color)",
+  "classes": 38,
+  "image_size": 160,
+  "val_images": 8659,
+  "split": "leaf-grouped, leak-free train/val split; official test split held out"
+ },
+ "final_model": {
+  "name": "Model C: ResNet-50 (ImageNet), conv4 + conv5 fine-tuned, Adam lr 1e-4, fp32",
+  "config": "configs/final.yaml",
+  "seeds": [
+   {
+    "seed": 42,
+    "epochs": 15,
+    "val_macro_f1": 0.9849,
+    "val_accuracy": 0.9879
+   },
+   {
+    "seed": 43,
+    "epochs": 24,
+    "val_macro_f1": 0.9862,
+    "val_accuracy": 0.9883
+   },
+   {
+    "seed": 44,
+    "epochs": 18,
+    "val_macro_f1": 0.9805,
+    "val_accuracy": 0.9856
+   }
+  ],
+  "val_macro_f1_mean": 0.9839,
+  "val_macro_f1_std": 0.003,
+  "val_accuracy_mean": 0.9873,
+  "val_accuracy_std": 0.0015,
+  "website_model": "seed 42, TensorFlow.js graph model, uint8-quantized weights (23 MB)"
+ },
+ "models_vs_baselines": [
+  {
+   "model": "Majority class",
+   "val_macro_f1": 0.005,
+   "val_accuracy": 0.105
+  },
+  {
+   "model": "Logistic regression (32x32 pixels)",
+   "val_macro_f1": 0.617,
+   "val_accuracy": 0.69
+  },
+  {
+   "model": "A: CNN from scratch",
+   "val_macro_f1": 0.833,
+   "val_accuracy": 0.856
+  },
+  {
+   "model": "B: ResNet-50 frozen",
+   "val_macro_f1": 0.942,
+   "val_accuracy": 0.953
+  },
+  {
+   "model": "C: conv5 fine-tuned",
+   "val_macro_f1": 0.957,
+   "val_accuracy": 0.967
+  },
+  {
+   "model": "C: conv4 + conv5 (Phase 3)",
+   "val_macro_f1": 0.972,
+   "val_accuracy": 0.98
+  },
+  {
+   "model": "Final (3 seeds, mean)",
+   "val_macro_f1": 0.9839,
+   "val_accuracy": 0.9873
+  }
+ ],
+ "bf16_single_seed": {
+  "note": "Model C started with a random head, lr 1e-5, 8 epochs, seed 42",
+  "C": {
+   "fp32": 0.957,
+   "mixed": 0.955,
+   "bf16_rtn": 0.835,
+   "bf16_sr": 0.959,
+   "updates_lost_rtn_backbone": 0.969,
+   "update_ratio_rtn": 0.076
+  },
+  "A": {
+   "fp32": 0.811,
+   "mixed": 0.743,
+   "bf16_rtn": 0.756,
+   "bf16_sr": 0.807,
+   "updates_lost_rtn_backbone": 0.509,
+   "update_ratio_rtn": 0.8
+  }
+ },
+ "bf16_three_seeds_from_B": {
+  "note": "Model C started from Model B's trained weights, 8 epochs, seeds 42-44, mean \u00b1 std",
+  "fp32": {
+   "val_macro_f1": 0.9688,
+   "std": 0.0009,
+   "updates_lost_backbone": 0.0,
+   "update_ratio": 1.0
+  },
+  "bf16_rtn": {
+   "val_macro_f1": 0.9594,
+   "std": 0.0014,
+   "updates_lost_backbone": 0.97,
+   "update_ratio": 0.092
+  },
+  "bf16_sr": {
+   "val_macro_f1": 0.9685,
+   "std": 0.0032,
+   "updates_lost_backbone": 0.935,
+   "update_ratio": 1.0
+  }
+ },
+ "optimizers_bf16": [
+  {
+   "optimizer": "SGD",
+   "fp32": 0.21,
+   "bf16_rtn": 0.017,
+   "freeze_rate_rtn": 0.9993
+  },
+  {
+   "optimizer": "SGD + momentum",
+   "fp32": 0.878,
+   "bf16_rtn": 0.023,
+   "freeze_rate_rtn": 0.9993
+  },
+  {
+   "optimizer": "Adam",
+   "fp32": 0.957,
+   "bf16_rtn": 0.835,
+   "freeze_rate_rtn": 0.969
+  }
+ ],
+ "per_class_val_seed42": {
+  "Apple___Apple_scab": {
+   "f1": 0.9384,
+   "support": 99
+  },
+  "Apple___Black_rot": {
+   "f1": 0.9727,
+   "support": 94
+  },
+  "Apple___Cedar_apple_rust": {
+   "f1": 1.0,
+   "support": 44
+  },
+  "Apple___healthy": {
+   "f1": 0.9697,
+   "support": 272
+  },
+  "Blueberry___healthy": {
+   "f1": 0.9957,
+   "support": 234
+  },
+  "Cherry_(including_sour)___Powdery_mildew": {
+   "f1": 0.9939,
+   "support": 166
+  },
+  "Cherry_(including_sour)___healthy": {
+   "f1": 0.9767,
+   "support": 147
+  },
+  "Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot": {
+   "f1": 0.9231,
+   "support": 77
+  },
+  "Corn_(maize)___Common_rust_": {
+   "f1": 0.9974,
+   "support": 195
+  },
+  "Corn_(maize)___Northern_Leaf_Blight": {
+   "f1": 0.9586,
+   "support": 146
+  },
+  "Corn_(maize)___healthy": {
+   "f1": 1.0,
+   "support": 138
+  },
+  "Grape___Black_rot": {
+   "f1": 0.9873,
+   "support": 200
+  },
+  "Grape___Esca_(Black_Measles)": {
+   "f1": 0.9888,
+   "support": 220
+  },
+  "Grape___Leaf_blight_(Isariopsis_Leaf_Spot)": {
+   "f1": 0.9972,
+   "support": 176
+  },
+  "Grape___healthy": {
+   "f1": 1.0,
+   "support": 65
+  },
+  "Orange___Haunglongbing_(Citrus_greening)": {
+   "f1": 0.9989,
+   "support": 906
+  },
+  "Peach___Bacterial_spot": {
+   "f1": 0.9986,
+   "support": 352
+  },
+  "Peach___healthy": {
+   "f1": 0.9915,
+   "support": 58
+  },
+  "Pepper,_bell___Bacterial_spot": {
+   "f1": 0.9847,
+   "support": 165
+  },
+  "Pepper,_bell___healthy": {
+   "f1": 0.9938,
+   "support": 240
+  },
+  "Potato___Early_blight": {
+   "f1": 0.9912,
+   "support": 168
+  },
+  "Potato___Late_blight": {
+   "f1": 0.9782,
+   "support": 160
+  },
+  "Potato___healthy": {
+   "f1": 1.0,
+   "support": 24
+  },
+  "Raspberry___healthy": {
+   "f1": 1.0,
+   "support": 38
+  },
+  "Soybean___healthy": {
+   "f1": 0.9988,
+   "support": 824
+  },
+  "Squash___Powdery_mildew": {
+   "f1": 0.9965,
+   "support": 290
+  },
+  "Strawberry___Leaf_scorch": {
+   "f1": 1.0,
+   "support": 181
+  },
+  "Strawberry___healthy": {
+   "f1": 1.0,
+   "support": 74
+  },
+  "Tomato___Bacterial_spot": {
+   "f1": 0.9755,
+   "support": 340
+  },
+  "Tomato___Early_blight": {
+   "f1": 0.946,
+   "support": 160
+  },
+  "Tomato___Late_blight": {
+   "f1": 0.9615,
+   "support": 305
+  },
+  "Tomato___Leaf_Mold": {
+   "f1": 0.9805,
+   "support": 156
+  },
+  "Tomato___Septoria_leaf_spot": {
+   "f1": 0.9897,
+   "support": 287
+  },
+  "Tomato___Spider_mites Two-spotted_spider_mite": {
+   "f1": 0.9761,
+   "support": 272
+  },
+  "Tomato___Target_Spot": {
+   "f1": 0.9731,
+   "support": 223
+  },
+  "Tomato___Tomato_Yellow_Leaf_Curl_Virus": {
+   "f1": 0.9959,
+   "support": 851
+  },
+  "Tomato___Tomato_mosaic_virus": {
+   "f1": 1.0,
+   "support": 61
+  },
+  "Tomato___healthy": {
+   "f1": 0.996,
+   "support": 251
+  }
+ },
+ "team": [
+  {
+   "name": "Mohamed Alaa",
+   "role": "Tech Lead"
+  },
+  {
+   "name": "Homd11",
+   "role": "Model Architect"
+  },
+  {
+   "name": "Mohamed Mostafa",
+   "role": "Data Engineer"
+  },
+  {
+   "name": "Muhammed Adel",
+   "role": "Experimentation Engineer"
+  },
+  {
+   "name": "Marawan Khaled",
+   "role": "Evaluation & Deployment"
+  }
+ ],
+ "links": {
+  "repo": "https://github.com/saperaa/frostleaf",
+  "weights": "https://github.com/saperaa/frostleaf/releases/tag/final-model-weights"
+ }
+}
