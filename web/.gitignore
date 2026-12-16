@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .vercel/
+.agent/
+.shared/
 *.h5
 *.csv
 .DS_Store

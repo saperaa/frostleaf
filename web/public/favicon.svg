@@ -1,21 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#0F231A" />
+  <rect width="64" height="64" rx="14" fill="#060A10" />
   <path
-    d="M17 47C17 29.5 28.5 16 48 15C47 34.5 34.5 47 17 47Z"
-    fill="#1B6540"
-    stroke="#7AD6A2"
+    d="M15 49C15 29.5 27.5 15 49 14C48 35.5 34.5 49 15 49Z"
+    fill="#0E2E26"
+    stroke="#34D399"
     stroke-width="2.4"
     stroke-linejoin="round"
   />
   <path
-    d="M16 48C23.5 40.5 32.5 31.5 44 20"
-    stroke="#F4F6F1"
+    d="M15 49C23 41 33 31 45 19"
+    stroke="#7DD3FC"
     stroke-width="2.2"
     stroke-linecap="round"
   />
   <path
-    d="M27 37L26 28.5M34 30L33.5 23.5M29 35L37.5 34.5"
-    stroke="#7AD6A2"
+    d="M27 37L26 28M34 30L33.5 23M30 34L38 33.5"
+    stroke="#BAE6FD"
     stroke-width="1.6"
     stroke-linecap="round"
   />
