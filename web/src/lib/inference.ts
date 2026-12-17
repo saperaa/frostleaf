@@ -2,7 +2,7 @@ import type { InferenceResult, ModelStatus, PredictionItem } from '../types';
 import { parseClassName } from './labels';
 
 export const INPUT_SIZE = 160;
-export const LOW_CONFIDENCE_THRESHOLD = 0.6;
+export const LOW_CONFIDENCE_THRESHOLD = 0.9;
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 
 const MAX_RESIZED_SIDE = 1600;

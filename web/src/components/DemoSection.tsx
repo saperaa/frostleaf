@@ -440,6 +440,12 @@ export function DemoSection({
             <strong>occlusion sensitivity</strong> to inspect which leaf regions drive the
             prediction.
           </p>
+          <p className="section-lead" style={{ fontSize: '0.9375rem' }}>
+            <strong>Works for 14 crops only:</strong> apple, blueberry, cherry, corn, grape,
+            orange, peach, bell pepper, potato, raspberry, soybean, squash, strawberry and tomato
+            (38 classes). Any other plant still gets one of these 38 answers. Best results: one
+            leaf, plain background, even light.
+          </p>
         </div>
 
         <div className="demo-grid">
@@ -659,15 +665,16 @@ export function DemoSection({
                 {result.isLowConfidence ? (
                   <div className="diagnosis-card diagnosis-card--uncertain" role="status">
                     <h3 className="diagnosis-uncertain-heading">
-                      Not sure: try a closer, well-lit photo of a single leaf
+                      Not sure: this may be a plant the model was not trained on
                     </h3>
                     <p className="diagnosis-uncertain-body">
                       Top confidence is{' '}
                       <strong className="tabular">
                         {formatPercent(topPrediction.probability, 1)}
                       </strong>{' '}
-                      (below {Math.round(LOW_CONFIDENCE_THRESHOLD * 100)}%). Photograph one leaf
-                      flat against a plain surface in even light.
+                      (below {Math.round(LOW_CONFIDENCE_THRESHOLD * 100)}%). Check that the leaf is one
+                      of the 14 supported crops, then photograph one leaf flat against a plain
+                      surface in even light. The top guesses are below.
                     </p>
                   </div>
                 ) : (
@@ -680,6 +687,13 @@ export function DemoSection({
                       </span>
                     </div>
 
+                    {!groundTruth && (
+                      <p className="ground-truth-note" style={{ display: 'block' }}>
+                        Reliable only for the 38 trained classes on lab-style photos. On real field
+                        photos (PlantDoc) the model is right less than one time in five, even when
+                        it shows a high percentage.
+                      </p>
+                    )}
                     {groundTruth && (
                       <div className="ground-truth-note">
                         <span>

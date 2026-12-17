@@ -8,7 +8,7 @@ import sharp, { type OutputInfo } from 'sharp';
 import { CLASSES, NUM_CLASSES, parseClassName } from './classes.js';
 
 export const INPUT_SIZE = 160;
-export const LOW_CONFIDENCE_THRESHOLD = 0.6;
+export const LOW_CONFIDENCE_THRESHOLD = 0.9;
 export const MODEL_VERSION = 'v3';
 export const SERVER_BACKEND_LABEL = 'Vercel (WASM)' as const;
 
