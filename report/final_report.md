@@ -3,12 +3,12 @@
 **Weight-update underflow in pure-bf16 transfer learning for plant disease classification**
 
 AIE231 Neural Networks, Alamein International University. Team: Mohamed Alaa (Tech Lead),
-Homd11 (Model Architect), Mohamed Mostafa (Data Engineer), Muhammed Adel (Experimentation
+Ahmed Yasser (Model Architect), Mohamed Mostafa (Data Engineer), Muhammed Adel (Experimentation
 Engineer), Marawan Khaled (Evaluation & Deployment).
 
-> **Draft status (Phase 4, #31).** Sections 1–6 are written from merged Phase 1–3 work.
-> Places marked **[#28]** are filled in when the one-time test scoring lands. Every number in this report comes from `experiments/log.csv`, a run
-> folder or a file under `experiments/figures/`; none is typed by hand.
+> Every number in this report comes from `experiments/log.csv`, a run folder or a file under
+> `experiments/figures/` (test and PlantDoc: `experiments/figures/final/`); none is typed by
+> hand. Figures and tables are rebuilt by `notebooks/12_results.ipynb` into `report/figures/`.
 
 ---
 
@@ -25,8 +25,10 @@ of its weight updates and drops to 0.835, below the frozen Model B; training fro
 loses about half and drops far less. Stochastic rounding restores fp32 quality (0.959) at
 the same 16-bit storage; a 3-seed re-run from Model B's trained weights confirms the freeze
 (97.0% of updates lost) but shrinks its accuracy cost to 0.009. The final model (conv4 +
-conv5 at lr 1e-4) reaches 0.984 ± 0.003 validation macro-F1 over 3 seeds. Test-set and
-PlantDoc field-photo results: **[#28]**.
+conv5 at lr 1e-4) reaches 0.984 ± 0.003 validation macro-F1 over 3 seeds and **0.983 ± 0.004
+on the untouched test set**. On PlantDoc field photos the same model falls to **0.17 ± 0.01**
+(leaf crops) and **0.13 ± 0.01** (whole photos): a lab-to-field gap of about 0.81–0.86 that no
+amount of in-lab accuracy predicts.
 
 ## 1. Problem and data
 
@@ -48,7 +50,7 @@ EDA (`notebooks/01_eda.ipynb`, `notebooks/figures/findings.md`) drove five decis
 | Background brightness differs by up to 0.51 between classes | Possible shortcut; checked with Grad-CAM and on PlantDoc |
 
 Final split: 34,633 train / 8,659 validation / 10,709 test images (train imbalance 37.7×).
-PlantDoc: 2,186 usable photos over 27 shared classes. The test split and PlantDoc are used
+PlantDoc: 2,186 usable photos over 27 shared classes (2,184 decode in the final scoring; see §6). The test split and PlantDoc are used
 **once**, after the final model is frozen.
 
 ## 2. Research question and related work
@@ -118,6 +120,8 @@ affected runs were discarded and re-run.
 | C: conv5 fine-tuned | 0.957 | 96.7% |
 | C: conv4 + conv5 fine-tuned (#18) | 0.972 | 98.0% |
 
+![Baselines vs models](figures/baselines_vs_models.png)
+
 ### 4.2 bf16 weight storage (H1, H2)
 
 | Model | fp32 | mixed | bf16 RTN | bf16 SR | Updates lost, RTN (backbone) |
@@ -148,6 +152,8 @@ fine-tuning's gain over Model B while applying under a tenth of the intended upd
 **H1's mechanism holds; "ends up close to Model B" does not once the head is trained.**
 **H2 holds:** stochastic rounding matches fp32 at the same 16-bit storage.
 
+![H1/H2 update ratio and validation loss, 3 seeds](figures/h1_h2_freeze.png)
+
 ### 4.3 Optimizer and weight decay (H3, H4)
 
 | Optimizer | fp32 | bf16 RTN | Freeze rate (RTN) |
@@ -172,6 +178,8 @@ larger decay (`tests/test_precision.py`).
 - **Learning rate:** 1e-4 (0.967) > 1e-5 (0.957) > 1e-6 (0.877). **Batch size** at lr 1e-4:
   32 (0.967) > 16 (0.961) > 64 (0.956).
 
+![All Phase 3 ablations](figures/ablations.png)
+
 ### 4.5 Error analysis (#25)
 
 | Model | Validation errors | Same-crop share | Corn Common rust background ratio |
@@ -185,7 +193,7 @@ the same crop (e.g. tomato target spot vs spider mites, corn grey leaf spot vs n
 blight). Grad-CAM shows Model A leaning hardest on the black lab background for Corn Common
 rust, the shortcut the EDA flagged.
 
-## 5. Final model and test results [#28]
+## 5. Final model and test results
 
 Final configuration chosen on validation (`configs/final.yaml`): Model C, conv4 + conv5
 unfrozen, lr **1e-4**, batch 32, Adam, fp32, balanced class weights, flip + rotation, up to
@@ -201,13 +209,49 @@ was then frozen and trained with seeds 42, 43 and 44 (#26):
 
 | Metric (mean ± std, seeds 42–44) | Validation | PlantVillage test | PlantDoc (field) |
 |---|---|---|---|
-| Macro-F1 | 0.9839 ± 0.0030 | [#28] | [#28] |
-| Accuracy | 0.9873 ± 0.0015 | [#28] | [#28] |
+| Macro-F1 | 0.9839 ± 0.0030 | 0.9831 ± 0.0037 | 0.1722 ± 0.0121 (crops) / 0.1264 ± 0.0123 (photos) |
+| Accuracy | 0.9873 ± 0.0015 | 0.9866 ± 0.0020 | 0.1647 ± 0.0251 (crops) / 0.1352 ± 0.0118 (photos) |
+
+![Final model learning curves](figures/final_learning_curves.png)
 
 Fine-tuning two ResNet-50 stages at the higher learning rate, with a longer budget, adds
 about 0.012 over the best Phase 3 setting (0.972) and 0.027 over Model C (0.957).
 
-Lab-to-field gap and per-class PlantDoc recall: **[#28]**.
+**Test set** (10,709 images, scored once by `python -m src.final_eval`, `scored.json` guards
+against a second scoring). Test macro-F1 is within 0.001 of validation, so the leaf-grouped
+split did its job: no leakage inflated the validation number. Recall is above 0.92 for every
+class; the weakest are the two corn leaf blights (0.925 and 0.936), the pair the Phase 3 error
+analysis already flagged.
+
+**PlantDoc** (27 shared classes):
+
+![Lab vs field](figures/lab_to_field.png)
+
+
+| Set | Images | Macro-F1 | Accuracy | Gap to PlantVillage test, same classes |
+|---|---|---|---|---|
+| PlantVillage test, PlantDoc classes only | 7,564 | 0.9816 ± 0.0041 | 0.9828 ± 0.0018 | – |
+| PlantDoc leaf crops (one box per leaf) | 7,371 | 0.1722 ± 0.0121 | 0.1647 ± 0.0251 | 0.8094 ± 0.0149 |
+| PlantDoc full photos | 2,184 | 0.1264 ± 0.0123 | 0.1352 ± 0.0118 | 0.8552 ± 0.0083 |
+
+The model does not transfer to field photos. Cropping to the leaf helps a little (0.17 vs
+0.13), so clutter around the leaf is part of the problem, but not most of it. Only one class
+(corn grey leaf spot) is recalled above 0.5 on PlantDoc crops; tomato mosaic virus and healthy
+tomato leaves are never recognised. Combined with the Grad-CAM finding that Model A leans on
+the black lab background, this is the expected failure of a model trained on one photographic
+setting: it learned PlantVillage's lighting and backgrounds along with the disease. The
+fix is data, not architecture: train or fine-tune on field photos (or heavy background and
+lighting augmentation) and re-measure on PlantDoc.
+
+**Error analysis** (`python -m src.final_errors` on the saved predictions, no rescoring; a
+*consistent* error is one all three seeds make the same way). On the test set only 27 of
+10,709 images are consistent errors: 19 are a look-alike disease of the same crop, 7 the wrong
+crop and 1 healthy vs diseased. On PlantDoc leaf crops the seeds make 6,157 ± 185 errors out
+of 7,371, and the type changes: 2,807 ± 427 per seed name the wrong crop and 2,301 ± 801
+predict a class PlantDoc does not even contain (most often *Corn: healthy*: 586 of the 844
+leaves all three seeds get wrong this way), so
+the model is not confusing similar diseases, it is failing to recognise the plant. The most
+confident errors and their Grad-CAM images are in `experiments/figures/final/errors/`.
 
 ## 6. Limitations
 
@@ -225,10 +269,28 @@ Lab-to-field gap and per-class PlantDoc recall: **[#28]**.
   not native bf16 hardware training.
 - PlantVillage photos are taken on uniform backgrounds; PlantDoc has few images in some
   classes, so its per-class results are indicative.
+- The final scoring ran on CPU. Its PlantVillage images came from the dataset's original
+  GitHub repository rather than the Hugging Face copy; every one of the 54,001 files matches the
+  MD5 in `data/splits/`, and re-scoring seed 42 on validation reproduced its recorded accuracy
+  and macro-F1 exactly before the test set was opened. Two of the 2,186 PlantDoc photos could
+  not be decoded and are skipped (2,184 scored).
 
 ## 7. Reproduction
 
-[#30] One command from a fresh clone reproduces the final results; see `README.md`.
+One command reproduces the final test numbers from a fresh clone (`README.md`, #30):
+
+```
+pip install -r requirements.txt && python data/download.py
+python -m src.reproduce          # downloads the 3 final weights, re-scores the test split
+```
+
+It re-scores the test split with the 3 final weights (from the `final-model-weights` release)
+into `experiments/reproduce/` and compares every run with the committed #28 results. Run in a
+separate checkout, it matched all 12 numbers (macro-F1 and accuracy, test and its PlantDoc-class
+subset, 3 seeds) within 0.001; every difference was 0.0000. `--retrain` trains
+`configs/final.yaml` from scratch (about 3 GPU-hours) and checks the mean within 0.01, since
+training is not bit-exact across machines. Every table and figure in this report is rebuilt by
+`notebooks/12_results.ipynb` from saved files, with no GPU or dataset.
 
 ## 8. Contributions
 
@@ -236,11 +298,11 @@ Who did what, by GitHub history (issues and merged PRs):
 
 | Member | Code | Runs and analysis |
 |---|---|---|
-| Mohamed Alaa | Repo, `src/config.py`, `src/train.py`, `src/baselines.py`, EDA notebook, cache fix | Baselines, Model A (#16), #21–#24 runs, final model (#26) |
-| Homd11 | `src/precision.py` (incl. the XLA fix), `src/models.py` (A/B/C) | #17 reference runs, #18–#20 ablations, H1/H2 seeds |
+| Mohamed Alaa | Repo, `src/config.py`, `src/train.py`, `src/baselines.py`, `src/reproduce.py`, EDA notebook, `notebooks/12_results.ipynb`, cache fix, project website | Baselines, Model A (#16), #21–#24 runs, final model (#26), the one-time #28 scoring run, #30 check, report |
+| Ahmed Yasser | `src/precision.py` (incl. the XLA fix), `src/models.py` (A/B/C) | #17 reference runs, #18–#20 ablations, H1/H2 seeds |
 | Mohamed Mostafa | `src/data.py`, splits, PlantDoc mapping, `src/compare_runs.py` | #21/#22 setup, PlantDoc loader |
-| Muhammed Adel | `src/experiment_log.py`, timing notebook, #23/#24 configs and plan | #27 results notebook |
-| Marawan Khaled | `src/evaluate.py`, `src/error_analysis.py`, Grad-CAM | #25 analysis tooling, #28 test/PlantDoc, #29 demo |
+| Muhammed Adel | `src/experiment_log.py`, timing notebook, #23/#24 configs and plan | Colab timing runs |
+| Marawan Khaled | `src/evaluate.py`, `src/error_analysis.py`, `src/final_eval.py`, `src/final_errors.py`, `src/predict.py`, Gradio app | #25 analysis tooling, #28 scoring and error-analysis code, #29 demo |
 
 ## 9. AI-use statement
 
@@ -248,7 +310,7 @@ Each member writes their own statement below: which tools they used, for what, a
 checked the output.
 
 - **Mohamed Alaa:** [to write]
-- **Homd11:** [to write]
+- **Ahmed Yasser:** [to write]
 - **Mohamed Mostafa:** [to write]
 - **Muhammed Adel:** [to write]
 - **Marawan Khaled:** [to write]
