@@ -2,7 +2,7 @@
 
 - **Live URL:** `https://frostleaf-nine.vercel.app`
 - **Branch / Final Verified Commit:** `website` @ `f33ac10` (following `62ca4ac`, mobile TBT fix `0f65543`, and parallel occlusion / precomputed heatmaps / client caching `f33ac10`)
-- **Overall Result:** **12 / 12 PASS** across every item in `web/PLAN_V3.md` Section D, plus **ALL occlusion speed, parallel routing, exact-match, and caching checks PASS** on `f33ac10`.
+- **Overall Result:** **12 / 12 PASS** across every item of the live verification checklist, plus **ALL occlusion speed, parallel routing, exact-match, and caching checks PASS** on `f33ac10`.
 
 ---
 
