@@ -50,6 +50,7 @@ python -m src.train --config model_a.yaml --author <name>               # one tr
 python -m src.compare_runs --a <run_id> --b <run_id> --name <ablation>   # per-class recall + overfitting gap of two runs
 python -m src.error_analysis --runs <run_id>  # confusion matrix, ROC, worst predictions, Grad-CAM -> experiments/figures/<run_id>/
 python -m src.final_eval --runs <s42> <s43> <s44>   # Phase 4 #28: test + PlantDoc, scored ONCE -> experiments/figures/final/
+python -m src.final_errors                    # Phase 4 #28: error analysis from the saved predictions (no rescoring)
 python -m src.predict path/to/leaf.jpg        # Phase 4 #29: top-3 classes (model in models/final/)
 python -m app.app --share                     # Phase 4 #29: Gradio demo with Grad-CAM
 python -m src.reproduce                       # Phase 4 #30: re-score the final model, compare with the committed numbers
