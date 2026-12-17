@@ -82,7 +82,7 @@ src/          config, data, models, precision, train, evaluate, predict
 experiments/  log.csv (every run), curves/, sanity check
 models/       final saved model + preprocessing objects
 app/          Gradio demo (app.py)
-report/       report PDF + slides
+report/       final report: final_report.pdf (IEEE, built from final_report.tex) and final_report.md
 tests/        pytest unit tests
 ```
 

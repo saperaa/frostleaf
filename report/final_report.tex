@@ -1,0 +1,447 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{amsmath}
+\usepackage{siunitx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+\graphicspath{{figures/}}
+\sisetup{detect-all}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\pmsd}[2]{#1\,$\pm$\,#2}
+
+\begin{document}
+
+\title{FrostLeaf: When Fine-Tuning Silently Stops\\
+\large Weight-update underflow in pure-bf16 transfer learning for plant disease classification}
+
+\author{\IEEEauthorblockN{Mohamed Alaa, Ahmed Yasser, Mohamed Mostafa, Muhammed Adel, Marawan Khaled}
+\IEEEauthorblockA{AIE231 Neural Networks, Alamein International University\\
+Code, runs and results: \url{https://github.com/saperaa/frostleaf}}}
+
+\maketitle
+
+\begin{abstract}
+A farmer who photographs a diseased leaf needs the right disease name to choose a treatment.
+We classify 38 PlantVillage crop/disease classes with three models: a custom CNN trained from
+scratch (A), a frozen ImageNet ResNet-50 with a new head (B), and the same network with its last
+stages fine-tuned (C). On a leaf-grouped, leak-free validation split, all three beat a
+logistic-regression baseline (macro-F1 0.617): A reaches 0.833, B 0.942 and C 0.957 (0.972 with
+conv4 + conv5 unfrozen). We then store the weights in pure bfloat16 while keeping fp32 optimizer
+state. With round-to-nearest, fine-tuning Model C loses 96.9\% of its weight updates and drops to
+0.835, below the frozen Model B; training from scratch loses about half and drops far less.
+Stochastic rounding restores fp32 quality (0.959) at the same 16-bit storage; a 3-seed re-run from
+Model B's trained weights confirms the freeze (97.0\% of updates lost) but shrinks its accuracy
+cost to 0.009. The final model (conv4 + conv5 at lr $10^{-4}$) reaches \pmsd{0.984}{0.003}
+validation macro-F1 over 3 seeds and \textbf{\pmsd{0.983}{0.004} on the untouched test set}. On
+PlantDoc field photos the same model falls to \textbf{\pmsd{0.17}{0.01}} (leaf crops) and
+\textbf{\pmsd{0.13}{0.01}} (whole photos): a lab-to-field gap of about 0.81--0.86 that no amount
+of in-lab accuracy predicts.
+\end{abstract}
+
+\begin{IEEEkeywords}
+bfloat16, low-precision training, stochastic rounding, transfer learning, plant disease classification, domain shift
+\end{IEEEkeywords}
+
+\section{Problem and data}
+
+\textbf{Task.} Input: an RGB leaf photo resized to $160 \times 160 \times 3$, pixels in $[0,1]$.
+Output: a 38-way softmax. Loss: sparse categorical cross-entropy with balanced class weights.
+The primary metric is \textbf{macro-F1}, because a rare disease missed costs as much as a common
+one; accuracy, per-class recall and one-vs-rest ROC-AUC are secondary.
+
+\textbf{Data.} PlantVillage colour images~\cite{hughes2015,mohanty2016}, and PlantDoc field
+photos~\cite{singh2019} as an external test of the lab-to-field gap. The exploratory analysis
+drove five decisions (Table~\ref{tab:eda}).
+
+\begin{table}[t]
+\caption{Findings of the exploratory analysis and the decisions they drove}
+\label{tab:eda}
+\centering\small
+\begin{tabular}{@{}L{0.46\columnwidth}L{0.46\columnwidth}@{}}
+\toprule
+Finding & Decision \\
+\midrule
+$36.2\times$ class imbalance (152 to 5,507 images) & Macro-F1, balanced class weights, per-class recall \\
+78.2\% of images share a leaf with another photo; 227 leaves cross the official splits & Split by leaf (StratifiedGroupKFold); assert no leaf is in two splits \\
+21 groups of byte-identical images, 5 across splits & Keep one copy per group; hash check \\
+Diseases of the same crop look alike & Error analysis by crop; flip + rotation augmentation \\
+Background brightness differs by up to 0.51 between classes & Possible shortcut; checked with Grad-CAM and on PlantDoc \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Final split: 34,633 train / 8,659 validation / 10,709 test images (train imbalance $37.7\times$).
+PlantDoc: 2,186 usable photos over 27 shared classes (2,184 decode in the final scoring;
+Section~\ref{sec:limits}). The test split and PlantDoc are used \textbf{once}, after the final
+model is frozen.
+
+\section{Research question and related work}
+
+bfloat16 keeps 8 significant bits, so an update smaller than half a bf16 step (about 0.4\% of the
+weight) rounds away. Fine-tuning uses small learning rates, so we test four hypotheses:
+\begin{itemize}
+\item \textbf{H1:} with pure-bf16 weight storage, fine-tuning (C, lr $\approx 10^{-5}$) silently
+freezes most updates and ends near the frozen model (B); training from scratch (A, lr $\approx
+10^{-3}$) is far less affected.
+\item \textbf{H2:} stochastic rounding restores fp32-level fine-tuning at the same storage cost.
+\item \textbf{H3:} optimizers resist the freeze differently: SGD least, SGD + momentum more, Adam most.
+\item \textbf{H4:} weight decay applied as its own rounded step is swallowed; decay fused with the
+optimizer step partly survives.
+\end{itemize}
+
+\textbf{Prior work.} Gupta et al.~\cite{gupta2015} showed that stochastic rounding makes 16-bit
+fixed-point training work. Micikevicius et al.~\cite{micikevicius2018} keep an fp32 master copy of
+the weights because small updates vanish in fp16; Kalamkar et al.~\cite{kalamkar2019} show bf16
+mixed precision matches fp32. Zamirai et al.~\cite{zamirai2020} is the closest prior work: in pure
+bf16 training, nearest rounding cancels small updates, and stochastic rounding or Kahan summation
+recovers them. We do not claim to discover this effect.
+
+\textbf{What is new here:} (1) \emph{where} on the transfer-learning ladder the loss happens,
+measured per step and per parameter group (backbone vs head) with a freeze rate and an update
+ratio; (2) an isolated setting, bf16 weight storage with fp32 optimizer state, so the effect is
+weight-update underflow alone; (3) the optimizer and weight-decay interactions (H3, H4); (4)
+whether the freeze matters on field photos, the setting where lab-trained plant models are known
+to generalise worse~\cite{ahmad2023}.
+
+\section{Methods}
+
+\textbf{Models} (Table~\ref{tab:models}). Model A is a custom CNN trained from scratch; Model B is
+an ImageNet ResNet-50, frozen, with BatchNorm in inference mode and a new dense head; Model C is B
+with its last stage (conv5) fine-tuned, and conv4 + conv5 in one ablation.
+
+\begin{table}[t]
+\caption{Models (trainable / total parameters)}
+\label{tab:models}
+\centering\small
+\begin{tabular}{@{}lL{0.42\columnwidth}rl@{}}
+\toprule
+& Architecture & Trainable / total & lr \\
+\midrule
+A & CNN from scratch: 4 conv blocks, BatchNorm, global pooling, dropout & 399k / 400k & $10^{-3}$ \\
+B & ResNet-50 (ImageNet), frozen; new dense head & 78k / 23.7M & $10^{-3}$ \\
+C & B with conv5 fine-tuned (conv4 + conv5 in one ablation) & 15.0M (22.1M) / 23.7M & $10^{-5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Training.} Adam, batch 32, early stopping on validation loss (patience 5, best weights
+restored), balanced class weights, flip + rotation on training images only, fixed seeds; every run
+is logged as one row of an experiment log with its curves and a run folder.
+
+\textbf{Precision modes.} \code{fp32}; \code{mixed} (Keras \code{mixed\_bfloat16}: bf16 compute,
+fp32 weights); \code{bf16\_rtn} (weights stored in bf16 with round-to-nearest after every step,
+fp32 optimizer state); \code{bf16\_sr} (stochastic rounding). A custom training step measures, per
+step and per parameter group, the \textbf{freeze rate} (share of weights the optimizer tried to
+change that rounding left unchanged) and the \textbf{update ratio}
+($\sum|\Delta w_{\text{applied}}| / \sum|\Delta w_{\text{intended}}|$).
+
+\textbf{A bug that would have hidden H1.} On GPU, XLA removed the fp32$\to$bf16$\to$fp32 cast pair
+as a no-op, so round-to-nearest silently never happened (freeze rate 0.0000). Rounding now works on
+the raw bits and is bit-identical to the cast on about 24,000 test values; the two affected runs
+were discarded and re-run.
+
+\section{Results on validation}
+
+\subsection{Models vs baselines}
+
+All three neural models beat both baselines (Table~\ref{tab:baselines},
+Fig.~\ref{fig:baselines}). Pretrained features cut validation errors by 77\% from A (1,251 errors)
+to C (286); what remains is mostly diseases of the same crop (e.g.\ tomato target spot vs spider
+mites, corn grey leaf spot vs northern leaf blight). Grad-CAM shows Model A leaning hardest on the
+black lab background for corn common rust (background attention ratio 1.98 vs 1.24 for B and 1.45
+for C), the shortcut the analysis of the data flagged.
+
+\begin{table}[t]
+\caption{Validation results, seed 42}
+\label{tab:baselines}
+\centering\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Model & Macro-F1 & Accuracy \\
+\midrule
+Majority class & 0.005 & 10.5\% \\
+Logistic regression ($32\times32$ pixels) & 0.617 & 69.0\% \\
+A: CNN from scratch & 0.833 & 85.6\% \\
+B: ResNet-50 frozen & 0.942 & 95.3\% \\
+C: conv5 fine-tuned & 0.957 & 96.7\% \\
+C: conv4 + conv5 fine-tuned & 0.972 & 98.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{baselines_vs_models.png}
+\caption{Validation macro-F1 of the baselines and Models A, B, C; the final model (3 seeds) for scale.}
+\label{fig:baselines}
+\end{figure}
+
+\subsection{bf16 weight storage (H1, H2)}
+
+\begin{table*}[t]
+\caption{Validation macro-F1 by precision mode, seed 42, 8 epochs}
+\label{tab:precision}
+\centering\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model & fp32 & mixed & bf16 RTN & bf16 SR & Updates lost, RTN (backbone) \\
+\midrule
+C (lr $10^{-5}$) & 0.957 & 0.955 & \textbf{0.835} & 0.959 & \textbf{96.9\%} (update ratio 0.076) \\
+A (lr $10^{-3}$) & 0.811 & 0.743 & 0.756 & 0.807 & 50.9\% (update ratio 0.80) \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\textbf{H1 supported} (Table~\ref{tab:precision}). Fine-tuning keeps only 7.6\% of its intended
+change and falls below the frozen Model B; training from scratch keeps 80\%. \textbf{H2
+supported:} stochastic rounding still leaves most single steps unchanged, but each weight moves
+with probability equal to the discarded fraction, so the update is kept in expectation (update
+ratio 1.000). The mixed control matches fp32 for C, so the loss comes from weight \emph{storage},
+not bf16 \emph{compute}.
+
+\textbf{3-seed confirmation with a trained head.} In the run above Model C starts with a random
+head, which also freezes. We therefore re-ran Model C starting from Model B's trained weights, 8
+epochs, seeds 42--44 (Table~\ref{tab:seeds}, Fig.~\ref{fig:h1h2}).
+
+\begin{table}[t]
+\caption{Model C from Model B's weights, mean $\pm$ std over seeds 42--44}
+\label{tab:seeds}
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Storage & Val macro-F1 & \begin{tabular}[c]{@{}c@{}}Updates lost\\ backbone / head\end{tabular} & \begin{tabular}[c]{@{}c@{}}Update ratio\\ (backbone)\end{tabular} \\
+\midrule
+fp32 & \pmsd{0.9688}{0.0009} & 0\% / 0\% & 1.000 \\
+bf16 RTN & \pmsd{0.9594}{0.0014} & 97.0\% / 99.7\% & 0.092 \\
+bf16 SR & \pmsd{0.9685}{0.0032} & 93.5\% / 99.2\% & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.85\textwidth]{h1_h2_freeze.png}
+\caption{H1/H2 over 3 seeds (band = min--max). Left: share of the intended backbone update that
+lands; round-to-nearest applies about 9\%, stochastic rounding the full update in expectation.
+Right: validation loss.}
+\label{fig:h1h2}
+\end{figure*}
+
+Round-to-nearest still loses 97.0\% of backbone updates in every seed, so the freeze is confirmed.
+But with a trained head the accuracy cost shrinks from $-0.122$ (random head) to $-0.009$, still
+7--10$\times$ the seed spread: round-to-nearest keeps about two thirds of fine-tuning's gain over
+Model B while applying under a tenth of the intended update. \textbf{H1's mechanism holds; ``ends
+up close to Model B'' does not once the head is trained. H2 holds:} stochastic rounding matches
+fp32 at the same 16-bit storage.
+
+\subsection{Optimizer and weight decay (H3, H4)}
+
+\begin{table}[t]
+\caption{Optimizer $\times$ precision, Model C, validation macro-F1}
+\label{tab:optim}
+\centering\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Optimizer & fp32 & bf16 RTN & Freeze rate (RTN) \\
+\midrule
+SGD & 0.210 & 0.017 & 99.93\% \\
+SGD + momentum & 0.878 & 0.023 & 99.93\% \\
+Adam & 0.957 & 0.835 & 96.9\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{H3 partly supported} (Table~\ref{tab:optim}). Adam resists the freeze far better than both
+SGD variants, but SGD and SGD + momentum freeze identically, so the predicted ordering between them
+does not hold; plain SGD also barely trains at lr $10^{-5}$ even in fp32. \textbf{H4 not supported
+at this setting:} weight decay of $10^{-4}$ at lr $10^{-5}$ is about $10^{-11}$ per weight, far
+below half a bf16 step, so neither placement changes anything (0.835 / 0.837 / 0.839). The
+mechanism exists at larger decay, as the unit tests show.
+
+\subsection{Data and tuning ablations}
+
+Turning class weights off raises overall macro-F1 (0.963 vs 0.957) but lowers mean recall on the 5
+smallest classes (0.935 vs 0.947), so they stay on. No augmentation reaches 0.971 at 8 epochs on
+lab photos, but flip + rotation nearly halves the train--validation loss gap (0.075 to 0.042), so
+it is kept for field photos. Learning rate: $10^{-4}$ (0.967) $>$ $10^{-5}$ (0.957) $>$ $10^{-6}$
+(0.877); batch size at lr $10^{-4}$: 32 (0.967) $>$ 16 (0.961) $>$ 64 (0.956). Fig.~\ref{fig:abl}
+shows every ablation.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{ablations.png}
+\caption{All validation ablations, seed 42 and 8 epochs, one change at a time (blue = reference
+setting). Differences below about 0.01 are within single-seed noise.}
+\label{fig:abl}
+\end{figure*}
+
+\section{Final model and test results}
+
+The final configuration was chosen on validation: Model C with conv4 + conv5 unfrozen, lr
+$10^{-4}$, batch 32, Adam, fp32, balanced class weights, flip + rotation, up to 30 epochs with
+early stopping (patience 5). The learning rate was picked with seed 42 (lr $10^{-4}$ reached 0.9862
+validation macro-F1 against 0.9778 for $10^{-5}$); the configuration was then frozen and trained
+with seeds 42, 43 and 44 (Table~\ref{tab:final}, Fig.~\ref{fig:curves}). It adds about 0.012 over
+the best earlier setting (0.972) and 0.027 over Model C (0.957).
+
+\begin{table}[t]
+\caption{Final model: the three seeds on validation}
+\label{tab:final}
+\centering\small
+\begin{tabular}{@{}cccc@{}}
+\toprule
+Seed & Epochs (best) & Val macro-F1 & Val accuracy \\
+\midrule
+42 & 15 (10) & 0.9849 & 98.79\% \\
+43 & 24 (19) & 0.9862 & 98.83\% \\
+44 & 18 (13) & 0.9805 & 98.56\% \\
+\midrule
+mean $\pm$ std & & \pmsd{0.9839}{0.0030} & \pmsd{98.73}{0.15}\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{final_learning_curves.png}
+\caption{Learning curves of the three final seeds (dashed = train, solid = validation).}
+\label{fig:curves}
+\end{figure}
+
+\textbf{Test set.} The 10,709 test images were scored once; a guard file refuses a second
+scoring. Test macro-F1 is \pmsd{0.9831}{0.0037} (accuracy \pmsd{0.9866}{0.0020}), within 0.001
+of validation, so the leaf-grouped split did its job: no leakage inflated the validation number.
+Recall is above 0.92 for every class; the weakest are the two corn leaf blights (0.925 and 0.936),
+the pair the validation error analysis already flagged.
+
+\textbf{PlantDoc} (27 shared classes; Table~\ref{tab:field}, Fig.~\ref{fig:field}). The model does
+not transfer to field photos. Cropping to the leaf helps a little (0.17 vs 0.13), so clutter
+around the leaf is part of the problem, but not most of it. Only one class (corn grey leaf spot) is
+recalled above 0.5 on PlantDoc crops; tomato mosaic virus and healthy tomato leaves are never
+recognised. Combined with the Grad-CAM finding that Model A leans on the black lab background, this
+is the expected failure of a model trained on one photographic setting: it learned PlantVillage's
+lighting and backgrounds along with the disease. The fix is data, not architecture: train or
+fine-tune on field photos (or heavy background and lighting augmentation) and re-measure on
+PlantDoc.
+
+\begin{table*}[t]
+\caption{Lab vs field: mean $\pm$ std over the three final seeds}
+\label{tab:field}
+\centering\small
+\begin{tabular}{@{}lrccc@{}}
+\toprule
+Set & Images & Macro-F1 & Accuracy & Gap to PlantVillage test, same classes \\
+\midrule
+PlantVillage test (38 classes) & 10,709 & \pmsd{0.9831}{0.0037} & \pmsd{0.9866}{0.0020} & -- \\
+PlantVillage test, PlantDoc classes only & 7,564 & \pmsd{0.9816}{0.0041} & \pmsd{0.9828}{0.0018} & -- \\
+PlantDoc leaf crops (one box per leaf) & 7,371 & \pmsd{0.1722}{0.0121} & \pmsd{0.1647}{0.0251} & \pmsd{0.8094}{0.0149} \\
+PlantDoc full photos & 2,184 & \pmsd{0.1264}{0.0123} & \pmsd{0.1352}{0.0118} & \pmsd{0.8552}{0.0083} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{lab_to_field.png}
+\caption{Macro-F1 in the lab (PlantVillage test) and in the field (PlantDoc), mean $\pm$ std over 3 seeds.}
+\label{fig:field}
+\end{figure}
+
+\textbf{Error analysis.} A \emph{consistent} error is one all three seeds make the same way; it is
+computed from the saved predictions, without rescoring. On the test set only 27 of 10,709 images
+are consistent errors: 19 are a look-alike disease of the same crop, 7 the wrong crop and 1 healthy
+vs diseased. On PlantDoc leaf crops the seeds make \pmsd{6{,}157}{185} errors out of 7,371, and the
+type changes: \pmsd{2{,}807}{427} per seed name the wrong crop and \pmsd{2{,}301}{801} predict a
+class PlantDoc does not even contain (most often \emph{Corn: healthy}: 586 of the 844 leaves all
+three seeds get wrong this way). The model is not confusing similar diseases; it is failing to
+recognise the plant.
+
+\section{Limitations}
+\label{sec:limits}
+
+\begin{itemize}
+\item The ablations are \textbf{one seed and 8 epochs}; differences under about 0.01 macro-F1
+should not be read as effects. Final claims use 3 seeds.
+\item The first precision runs started Model C with a \textbf{random head}, which also freezes in
+bf16 RTN and exaggerates the drop; the 3-seed re-run from Model B's weights isolates the backbone.
+\item Runs used different hardware: some ablations on a Mac CPU, the references on a Colab GPU, the
+final model's learning-rate choice on a Colab T4 and its 3 seeds on a Kaggle T4. Deterministic mode
+makes a run repeatable on the same hardware and software, but a rerun of the same configuration on
+another machine matched for 3 epochs and then drifted, so the 3-seed spread is the honest error bar.
+\item The bf16 setting is simulated (bf16 storage, fp32 optimizer state) in a custom training step,
+not native bf16 hardware training.
+\item PlantVillage photos are taken on uniform backgrounds; PlantDoc has few images in some classes,
+so its per-class results are indicative.
+\item The final scoring ran on CPU. Its PlantVillage images came from the dataset's original GitHub
+repository rather than the Hugging Face copy; every one of the 54,001 files matches its recorded
+MD5 hash, and re-scoring seed 42 on validation reproduced its recorded accuracy and macro-F1 exactly
+before the test set was opened. Two of the 2,186 PlantDoc photos could not be decoded and are
+skipped (2,184 scored).
+\end{itemize}
+
+\section{Reproduction}
+
+One command reproduces the final test numbers from a fresh clone:
+\begin{center}
+\code{pip install -r requirements.txt}\\
+\code{python data/download.py}\\
+\code{python -m src.reproduce}
+\end{center}
+It downloads the 3 final weights, re-scores the test split and compares every run with the
+committed results. Run in a separate checkout, it matched all 12 numbers (macro-F1 and accuracy,
+test and its PlantDoc-class subset, 3 seeds) within 0.001; every difference was 0.0000.
+\code{--retrain} trains the final configuration from scratch (about 3 GPU-hours) and checks the
+mean within 0.01, since training is not bit-exact across machines. Every table and figure in this
+paper is rebuilt by \code{notebooks/12\_results.ipynb} from saved files, with no GPU or dataset;
+every number comes from the experiment log, a run folder or a saved results file.
+
+\section{Contributions}
+
+Who did what, by GitHub history (issues and merged pull requests):
+
+\begin{table}[h]
+\centering\footnotesize
+\begin{tabular}{@{}L{0.2\columnwidth}L{0.36\columnwidth}L{0.36\columnwidth}@{}}
+\toprule
+Member & Code & Runs and analysis \\
+\midrule
+Mohamed Alaa & Repository, configuration, training loop, baselines, reproduction script, EDA and results notebooks, project website & Baselines, Model A, learning-rate/batch/optimizer runs, final model, the one-time test scoring run, reproduction check, report \\
+Ahmed Yasser & Precision modes (incl.\ the XLA fix), Models A/B/C & Reference runs, dropout/depth/precision/decay ablations, H1/H2 seeds \\
+Mohamed Mostafa & Data pipeline, leaf-grouped splits, PlantDoc mapping, run comparison & Class-weight and augmentation setup, PlantDoc loader \\
+Muhammed Adel & Experiment logger, timing notebook, optimizer/batch configs and plan & Colab timing runs \\
+Marawan Khaled & Evaluation, error analysis, final scoring and error-analysis code, predictor, Gradio app & Error-analysis tooling, scoring and error-analysis code, demo \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{AI-use statement}
+
+Each member writes their own statement: which tools they used, for what, and how they checked the
+output.
+\begin{itemize}
+\item \textbf{Mohamed Alaa:} [to write]
+\item \textbf{Ahmed Yasser:} [to write]
+\item \textbf{Mohamed Mostafa:} [to write]
+\item \textbf{Muhammed Adel:} [to write]
+\item \textbf{Marawan Khaled:} [to write]
+\end{itemize}
+
+\begin{thebibliography}{8}
+\bibitem{gupta2015} S.~Gupta, A.~Agrawal, K.~Gopalakrishnan, and P.~Narayanan, ``Deep learning with limited numerical precision,'' in \emph{Proc. ICML}, 2015, arXiv:1502.02551.
+\bibitem{micikevicius2018} P.~Micikevicius \emph{et al.}, ``Mixed precision training,'' in \emph{Proc. ICLR}, 2018, arXiv:1710.03740.
+\bibitem{kalamkar2019} D.~Kalamkar \emph{et al.}, ``A study of BFLOAT16 for deep learning training,'' 2019, arXiv:1905.12322.
+\bibitem{zamirai2020} P.~Zamirai, J.~Zhang, C.~R. Aberger, and C.~De~Sa, ``Revisiting BFloat16 training,'' 2020, arXiv:2010.06192.
+\bibitem{hughes2015} D.~P. Hughes and M.~Salath\'e, ``An open access repository of images on plant health to enable the development of mobile disease diagnostics,'' 2015, arXiv:1511.08060.
+\bibitem{mohanty2016} S.~P. Mohanty, D.~P. Hughes, and M.~Salath\'e, ``Using deep learning for image-based plant disease detection,'' \emph{Frontiers in Plant Science}, vol.~7, 2016.
+\bibitem{singh2019} D.~Singh \emph{et al.}, ``PlantDoc: A dataset for visual plant disease detection,'' 2019, arXiv:1911.10317.
+\bibitem{ahmad2023} A.~Ahmad, A.~El~Gamal, and D.~Saraswat, ``Toward generalization of deep learning-based plant disease identification under controlled and field conditions,'' \emph{IEEE Access}, vol.~11, 2023.
+\end{thebibliography}
+
+\end{document}
