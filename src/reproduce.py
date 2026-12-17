@@ -99,11 +99,30 @@ def ensure_weights(run_ids, runs_dir: str = RUNS_DIR, manifest: str = WEIGHTS_MA
 # Comparison with the committed numbers
 # ---------------------------------------------------------------------------
 def load_reference(final_dir: str = FINAL_DIR) -> pd.DataFrame:
-    """The committed per-run results of #28 (``per_run.csv``)."""
+    """The committed per-run results of #28.
+
+    Reads ``per_run.csv`` when it is there; otherwise rebuilds the same table
+    from ``summary.json``, which keeps every per-seed value in run order.
+    """
     path = os.path.join(final_dir, "per_run.csv")
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f"{path} not found: run the final evaluation (#28) first")
-    return pd.read_csv(path)
+    if os.path.isfile(path):
+        return pd.read_csv(path)
+    summary_path = os.path.join(final_dir, "summary.json")
+    if not os.path.isfile(summary_path):
+        raise FileNotFoundError(f"{path} and {summary_path} not found: run the final evaluation "
+                                "(#28) first")
+    with open(summary_path, encoding="utf-8") as f:
+        summary = json.load(f)
+    runs = list(summary["runs"].items())  # run_id -> seed, in scoring order
+    rows = []
+    for set_name, part in summary["sets"].items():
+        for i, (run_id, seed) in enumerate(runs):
+            row = {"run_id": run_id, "seed": seed, "set": set_name,
+                   "n_samples": part["n_samples"]}
+            for m in METRICS:
+                row[m] = part[m]["values"][i]
+            rows.append(row)
+    return pd.DataFrame(rows)
 
 
 def compare(reference: pd.DataFrame, reproduced: pd.DataFrame, tol: float, *,

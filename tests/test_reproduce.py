@@ -112,3 +112,18 @@ def test_reproduce_needs_committed_results(tmp_path, monkeypatch):
     monkeypatch.setattr("src.final_eval.require_frozen_config", lambda *a, **k: None)
     with pytest.raises(FileNotFoundError, match="#28"):
         rp.reproduce(["r42"], final_dir=str(tmp_path), out_dir=str(tmp_path / "out"))
+
+
+def test_load_reference_falls_back_to_summary_json(tmp_path):
+    summary = {
+        "runs": {"r42": 42, "r43": 43},
+        "sets": {"test": {"n_samples": 10,
+                          "macro_f1": {"values": [0.91, 0.93]},
+                          "accuracy": {"values": [0.95, 0.96]}}},
+    }
+    (tmp_path / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    ref = rp.load_reference(str(tmp_path))
+    assert list(ref.run_id) == ["r42", "r43"]
+    assert list(ref.seed) == [42, 43]
+    assert ref.loc[ref.run_id == "r43", "macro_f1"].item() == 0.93
+    assert ref.loc[ref.run_id == "r42", "accuracy"].item() == 0.95

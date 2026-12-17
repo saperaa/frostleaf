@@ -29,7 +29,7 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 |---|---|---|---|
 | Mohamed Alaa | [@saperaa](https://github.com/saperaa) | Tech Lead + Baseline & Analysis | repo skeleton, `src/config.py`, `src/train.py`, `src/baselines.py`, `notebooks/01_eda.ipynb` |
 | Mohamed Mostafa | [@mufargella](https://github.com/mufargella) | Data Engineer | `src/data.py`, `data/` (download, splits, PlantDoc map), `src/compare_runs.py`, `notebooks/02_data_ablations.ipynb` |
-| [@Homd11](https://github.com/Homd11) | [@Homd11](https://github.com/Homd11) | Model Architect | `src/precision.py`, `src/models.py` (Models A–C), `report/model_a_design.md` |
+| Ahmed Yasser | [@Homd11](https://github.com/Homd11) | Model Architect | `src/precision.py`, `src/models.py` (Models A–C), `report/model_a_design.md` |
 | Muhammed Adel | [@MuhammedAdel68](https://github.com/MuhammedAdel68) | Experimentation Engineer | `src/experiment_log.py`, `experiments/`, `notebooks/00_colab_timing.ipynb` |
 | Marawan Khaled | [@marawankhaled77](https://github.com/marawankhaled77) | Evaluation & Deployment | `src/evaluate.py`, `src/error_analysis.py`, `src/predict.py`, `data/plantdoc_exclude.csv`, `notebooks/04_error_analysis.ipynb`, `app/` |
 
@@ -37,6 +37,7 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 - **Phase 1 (topic settled): done.** Problem, metric, hypotheses, roles, repository.
 - **Phase 2 (baselines ready): done.** Real-data EDA (`notebooks/01_eda.ipynb`), leaf-grouped leak-free splits (`data/splits/`), both baselines measured, Colab timing (160 px), experiment logger.
 - **Phase 3 (models training): done.** `src/train.py`, Models A–C, all ablations (#17–#24) and validation error analysis (#25) are complete; all three neural models beat both baselines, H1 and H2 are supported, H3 is partly supported, and H4 shows no effect at `wd = 1e-4`.
+- **Phase 4 (final results): done.** Final model with 3 seeds (#26), H1/H2 with 3 seeds (#48), PlantDoc set (#50), test and PlantDoc scored once (#28), demo (#29), results notebook (#27), reproduction check (#30), report (#31) and slides (#32).
 
 ## Setup and commands
 ```bash
@@ -66,7 +67,7 @@ Each run appends a row to `experiments/log.csv`, saves curves to `experiments/cu
 python -m src.reproduce                  # from the final weights (minutes on a GPU)
 python -m src.reproduce --retrain        # from scratch: trains final.yaml with seeds 42-44 (~3 GPU-hours), tol 0.01
 ```
-It finds the 3 final runs in `experiments/log.csv`, downloads any missing weights listed in `models/final/weights.json`, scores the test split again into `experiments/reproduce/` (never over the committed results) and checks every run's macro-F1 and accuracy against `experiments/figures/final/per_run.csv` (default tolerance 0.001). It prints a pass/fail table, writes `experiments/reproduce/reproduce.md` and exits with code 1 if a number does not match. Colab runner: `notebooks/11_reproduce.ipynb`.
+It finds the 3 final runs in `experiments/log.csv`, downloads any missing weights listed in `models/final/weights.json`, scores the test split again into `experiments/reproduce/` (never over the committed results) and checks every run's macro-F1 and accuracy against the committed #28 results (`per_run.csv`, or `summary.json` when the CSV is not checked out; default tolerance 0.001). It prints a pass/fail table, writes `experiments/reproduce/reproduce.md` and exits with code 1 if a number does not match. Colab runner: `notebooks/11_reproduce.ipynb`.
 
 ## Datasets
 - PlantVillage: https://huggingface.co/datasets/mohanty/PlantVillage (Hughes & Salathé 2015; Mohanty et al. 2016)
@@ -115,4 +116,15 @@ Additional Phase 3 ablations (`report/phase3_remaining_results.md`):
 - **#23 Learning rate & batch size:** `lr = 1e-4` beats `1e-5` and `1e-6` (`0.967` vs. `0.957` and `0.877`); at `lr = 1e-4`, batch `32` (`0.967`) beats batch `16` (`0.961`) and batch `64` (`0.956`).
 - **#24 Optimizer × precision (H3 partly supported):** Adam resists bf16 freezing (`96.9%` freeze, `0.835` macro-F1) far better than both SGD and SGD+momentum (`99.93%` freeze, collapsing to `0.017` and `0.023`), though SGD and SGD+momentum freeze identically and plain SGD barely trains at `lr = 1e-5` even in `fp32` (`0.210`).
 
-Final 3-seed, test-set and PlantDoc results are added in Phase 4.
+### Final model (Phase 4)
+
+Model C, conv4 + conv5 unfrozen, Adam lr 1e-4, batch 32, fp32 (`configs/final.yaml`), seeds 42, 43, 44 (#26). Test set and PlantDoc scored **once** (#28, `experiments/figures/final/summary.md`); mean ± sample std over the seeds:
+
+| Set | Images | Macro-F1 | Accuracy |
+|---|---:|---:|---:|
+| Validation | 8,659 | 0.9839 ± 0.0030 | 0.9873 ± 0.0015 |
+| **PlantVillage test** | 10,709 | **0.9831 ± 0.0037** | **0.9866 ± 0.0020** |
+| PlantDoc leaf crops (field) | 7,371 | 0.1722 ± 0.0121 | 0.1647 ± 0.0251 |
+| PlantDoc full photos (field) | 2,184 | 0.1264 ± 0.0123 | 0.1352 ± 0.0118 |
+
+Lab-to-field gap (same 27 classes): 0.81 (crops) to 0.86 (full photos) macro-F1. H1/H2 with 3 seeds (#48): fp32 0.9688 ± 0.0009, bf16 RTN 0.9594 ± 0.0014 (97.0% of backbone updates lost), bf16 SR 0.9685 ± 0.0032. `python -m src.reproduce` reproduces all 12 test numbers within 0.001. Every figure and table: `notebooks/12_results.ipynb` → `report/figures/`. Report: `report/final_report.md`.
