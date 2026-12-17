@@ -16,6 +16,10 @@ __pycache__/
 experiments/runs/*/model.weights.h5
 
 # Phase 4: demo model folder (copied from a run), smoke outputs, demo example photos
-models/final/
+models/final/*
+!models/final/weights.json
 experiments/figures/final_smoke/
 app/examples/
+
+# Phase 4 #30: reproduction outputs (compared with experiments/figures/final/, not committed)
+experiments/reproduce/
