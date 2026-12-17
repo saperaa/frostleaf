@@ -1,0 +1,6 @@
+# Phase 4 step 1 (#26): conv4 + conv5 fine-tuned (#18's best) at lr 1e-4 (#23's best).
+# The two winners were never tested together; this and final_candidate_lr1e-5.yaml
+# decide the final configuration on VALIDATION only. Full budget: 30 epochs + early stopping.
+inherit: abl_unfreeze_2blocks.yaml
+train:
+  lr: 1.0e-4

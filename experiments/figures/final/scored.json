@@ -1,0 +1,13 @@
+{
+  "run_ids": [
+    "20261215-1530-modelC-ref-s42",
+    "20261215-1802-modelC-ref-s43",
+    "20261215-1958-modelC-ref-s44"
+  ],
+  "sets": [
+    "test",
+    "test_shared",
+    "plantdoc_crops",
+    "plantdoc_full"
+  ]
+}

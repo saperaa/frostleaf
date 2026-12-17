@@ -194,6 +194,15 @@ def test_model_a_config():
     assert cfg["precision"]["mode"] == "fp32"
 
 
+@pytest.mark.parametrize("name,lr", [("final_candidate_lr1e-4.yaml", 1e-4), ("final_candidate_lr1e-5.yaml", 1e-5)])
+def test_final_candidates(name, lr):
+    cfg = load_config(name)
+    assert cfg["model"]["name"] == "model_c_finetune"
+    assert cfg["model"]["unfreeze_blocks"] == 2
+    assert cfg["train"]["lr"] == pytest.approx(lr)
+    assert cfg["train"]["epochs"] == 30 and cfg["precision"]["mode"] == "fp32"
+
+
 def test_same_seed_gives_same_result(tmp_path):
     # Last test in the file: op determinism stays on for the rest of the process.
     import tensorflow as tf
