@@ -304,17 +304,6 @@ Who did what, by GitHub history (issues and merged PRs):
 | Muhammed Adel | `src/experiment_log.py`, timing notebook, #23/#24 configs and plan | Colab timing runs |
 | Marawan Khaled | `src/evaluate.py`, `src/error_analysis.py`, `src/final_eval.py`, `src/final_errors.py`, `src/predict.py`, Gradio app | #25 analysis tooling, #28 scoring and error-analysis code, #29 demo |
 
-## 9. AI-use statement
-
-Each member writes their own statement below: which tools they used, for what, and how they
-checked the output.
-
-- **Mohamed Alaa:** [to write]
-- **Ahmed Yasser:** [to write]
-- **Mohamed Mostafa:** [to write]
-- **Muhammed Adel:** [to write]
-- **Marawan Khaled:** [to write]
-
 ## References
 
 - Gupta, Agrawal, Gopalakrishnan, Narayanan. Deep Learning with Limited Numerical Precision. ICML 2015. arXiv:1502.02551.
