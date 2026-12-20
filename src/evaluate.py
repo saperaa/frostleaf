@@ -237,7 +237,8 @@ def crop_of(name: str) -> str:
 # ---------------------------------------------------------------------------
 # ROC curves and confusions
 # ---------------------------------------------------------------------------
-def plot_roc_curves(y_true, y_prob, class_names: list[str], path: str, highlight: int = 5) -> str:
+def plot_roc_curves(y_true, y_prob, class_names: list[str], path: str, highlight: int = 5,
+                    log_x: bool = False) -> str:
     """Save one-vs-rest ROC curves of every class on one plot.
 
     With 38 classes most curves hug the top-left corner, so all of them are
@@ -252,11 +253,14 @@ def plot_roc_curves(y_true, y_prob, class_names: list[str], path: str, highlight
         class_names: the K class names.
         path: output image file.
         highlight: how many of the worst classes to colour.
+        log_x: logarithmic false-positive axis from 1e-4, which separates the
+            curves of a model whose AUCs are all close to 1.
 
     Returns:
         The path written.
     """
     y_true, y_prob = _check_inputs(y_true, y_prob, class_names)
+    digits = 4 if log_x else 3
     curves = {}
     for k, name in enumerate(class_names):
         positives = int(np.sum(y_true == k))
@@ -277,14 +281,17 @@ def plot_roc_curves(y_true, y_prob, class_names: list[str], path: str, highlight
     for i, name in enumerate(worst):
         fpr, tpr, auc = curves[name]
         ax.plot(fpr, tpr, color=colors[i % len(colors)], linewidth=1.8,
-                label=f"{short_name(name)} (AUC {auc:.3f})")
-    ax.plot([0, 1], [0, 1], color="black", linestyle=":", linewidth=0.8)
+                label=f"{short_name(name)} (AUC {auc:.{digits}f})")
+    chance = np.linspace(0, 1, 2001)
+    ax.plot(chance, chance, color="black", linestyle=":", linewidth=0.8)
     macro = float(np.mean([c[2] for c in curves.values()]))
-    ax.set_xlim(0, 1)
+    if log_x:
+        ax.set_xscale("log")
+    ax.set_xlim(1e-4 if log_x else 0, 1)
     ax.set_ylim(0, 1.01)
-    ax.set_xlabel("False positive rate")
+    ax.set_xlabel("False positive rate (log scale)" if log_x else "False positive rate")
     ax.set_ylabel("True positive rate")
-    ax.set_title(f"One-vs-rest ROC, {len(curves)} classes (macro AUC {macro:.3f})\n"
+    ax.set_title(f"One-vs-rest ROC, {len(curves)} classes (macro AUC {macro:.{digits}f})\n"
                  f"grey = other classes; coloured = {len(worst)} lowest AUC", fontsize=10)
     ax.legend(loc="lower right", fontsize=7)
     ax.grid(alpha=0.3)
