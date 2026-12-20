@@ -95,3 +95,36 @@ def test_main_loads_plantvillage_without_augmentation(monkeypatch):
     except SystemExit:
         pass
     assert seen["augmentation"] == []
+
+
+def test_score_baselines_on_test_keeps_validation_results_untouched(tmp_path):
+    """The test scoring writes its own files and reports every required metric."""
+    from src.baselines import score_baselines_on_test
+
+    rng = np.random.default_rng(5)
+    centres = rng.normal(0, 3, size=(3, 12))
+    y = rng.integers(0, 3, 300)
+    x = centres[y] + rng.normal(0, 0.5, size=(300, 12))
+    out = score_baselines_on_test(x[:150], y[:150], x[150:220], y[150:220], x[220:], y[220:],
+                                  list("abc"), out_dir=str(tmp_path))
+    test = out["logistic_regression"]["test"]
+    assert test["n_samples"] == 80 and test["macro_f1"] > out["majority_class"]["test"]["macro_f1"]
+    assert set(test["per_class"]["a"]) == {"precision", "recall", "f1"}
+    assert (tmp_path / "logistic_regression_test_roc.png").exists()
+    assert not (tmp_path / "baseline_results.json").exists()
+
+
+def test_score_test_needs_the_frozen_config(monkeypatch):
+    """--score-test stops before loading any data when final.yaml is missing."""
+    import pytest
+
+    import src.baselines as baselines
+    import src.final_eval as final_eval
+
+    def refuse(*args):
+        raise RuntimeError("not frozen")
+
+    monkeypatch.setattr(final_eval, "require_frozen_config", refuse)
+    monkeypatch.setattr("sys.argv", ["baselines", "--score-test"])
+    with pytest.raises(RuntimeError, match="not frozen"):
+        baselines.main()

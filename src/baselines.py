@@ -7,14 +7,17 @@ Owner: Tech Lead.
   32 x 32 x 3 and flattened (3,072 features), standardised on train only,
   with balanced class weights.
 
-Both are scored on VALIDATION only; the test split is not touched until the
-results are frozen (Phase 4). Both see plain (non-augmented) images. Results go to experiments/baselines/
+By default both are scored on VALIDATION only. ``--score-test`` scores them on the
+test split too, for the final comparison: it refuses to run before
+configs/final.yaml is frozen, changes no choice and writes its own file
+(baseline_test_results.json). Both see plain (non-augmented) images. Results go to experiments/baselines/
 and one row per baseline is appended to experiments/log.csv via
 src.experiment_log.append_run.
 
 Usage (after the data pipeline in src/data.py is merged):
     python -m src.baselines --author mohamed
     python -m src.baselines --author mohamed --limit 2000   # quick smoke run
+    python -m src.baselines --score-test                    # Phase 4: both baselines on the test split
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ import time
 import numpy as np
 
 from src.config import PROJECT_ROOT, load_config
-from src.evaluate import evaluate, plot_confusion_matrix
+from src.evaluate import evaluate, plot_confusion_matrix, plot_roc_curves
 from src.experiment_log import LOG_CSV, append_run, make_run_id
 from src.models import full_width_proba, logistic_regression_baseline, majority_class_baseline
 
@@ -133,13 +136,58 @@ def run_baselines(train_x, train_y, val_x, val_y, class_names: list[str], author
     return summary
 
 
+def score_baselines_on_test(train_x, train_y, val_x, val_y, test_x, test_y, class_names: list[str],
+                            out_dir: str = OUT_DIR) -> dict:
+    """Refit both baselines on train and score them once on the test split.
+
+    Validation is scored again next to it, so the refit can be compared with the
+    logged run (the logistic regression stops at its iteration limit, so a refit
+    on another machine lands close to it, not on the same digits).
+
+    Returns:
+        {baseline name: {"val": metrics, "test": metrics}} with accuracy,
+        macro-F1, macro ROC-AUC and per-class precision, recall and F1.
+    """
+    os.makedirs(out_dir, exist_ok=True)
+    results = {}
+    for name in ("majority_class", "logistic_regression"):
+        model = (majority_class_baseline(train_y) if name == "majority_class"
+                 else logistic_regression_baseline(train_x, train_y))
+        results[name] = {}
+        for split, x, y in (("val", val_x, val_y), ("test", test_x, test_y)):
+            proba = full_width_proba(model, x, len(class_names))
+            m = evaluate(y, proba, class_names)
+            results[name][split] = {
+                "n_samples": int(y.size), "macro_f1": float(m["macro_f1"]), "accuracy": float(m["accuracy"]),
+                "roc_auc_macro": float(m["roc_auc_macro"]),
+                "per_class": {c: {k: float(v[k]) for k in ("precision", "recall", "f1")}
+                              for c, v in m["per_class"].items()}}
+        # y, proba and m now belong to the test split
+        plot_confusion_matrix(m["confusion_matrix"], class_names, os.path.join(out_dir, f"{name}_test_cm.png"))
+        if name == "logistic_regression":
+            plot_roc_curves(y, proba, class_names, os.path.join(out_dir, f"{name}_test_roc.png"))
+        print(f"{name:<20} " + "  ".join(f"{s} macro-F1 {r['macro_f1']:.4f} acc {r['accuracy']:.4f}"
+                                         for s, r in results[name].items()))
+    with open(os.path.join(out_dir, "baseline_test_results.json"), "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2)
+    return results
+
+
 def main() -> None:
     """Load the leak-free splits, then fit and score both baselines."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--author", required=True)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--author", help="name for the log rows (required unless --score-test)")
+    parser.add_argument("--score-test", action="store_true",
+                        help="score both baselines on the test split (no log row)")
     parser.add_argument("--variant", default="color")
     parser.add_argument("--limit", type=int, default=None, help="cap samples per split")
     args = parser.parse_args()
+    if args.score_test:
+        from src.final_eval import require_frozen_config
+
+        require_frozen_config()
+    elif not args.author:
+        parser.error("--author is required")
 
     from src.data import load_plantvillage
 
@@ -147,9 +195,15 @@ def main() -> None:
     # otherwise flips and rotates the train split on every pass).
     cfg = load_config("base.yaml")
     cfg["data"]["augmentation"] = []
-    train_ds, val_ds, _test_ds, class_names = load_plantvillage(args.variant, cfg=cfg)  # test unused
+    if args.score_test:
+        cfg["data"]["cache"] = False  # every image is read once, so a disk cache would only cost space
+    train_ds, val_ds, test_ds, class_names = load_plantvillage(args.variant, cfg=cfg)
     train_x, train_y = dataset_to_arrays(train_ds, limit=args.limit)
     val_x, val_y = dataset_to_arrays(val_ds, limit=args.limit)
+    if args.score_test:
+        test_x, test_y = dataset_to_arrays(test_ds, limit=args.limit)
+        score_baselines_on_test(train_x, train_y, val_x, val_y, test_x, test_y, list(class_names))
+        return
     run_baselines(train_x, train_y, val_x, val_y, list(class_names), args.author)
 
 
