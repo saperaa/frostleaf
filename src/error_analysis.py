@@ -86,6 +86,9 @@ def rebuild_model(cfg: dict, num_classes: int, weights_path: str, builder=None):
         # The run's own weights are loaded next, so Model C's starting point
         # (model.init_from, Model B's weights) is not needed and may not exist here.
         build_cfg["model"].pop("init_from", None)
+        # Same reason: do not download the ImageNet weights only to overwrite them,
+        # so a saved model also loads without an internet connection.
+        build_cfg["model"]["weights"] = None
         model = builder(build_cfg, num_classes)
         model.load_weights(weights_path)
     finally:

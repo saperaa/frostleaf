@@ -151,3 +151,35 @@ def test_gradio_callback_and_app(predictor, leaf_png):
     assert classify(predictor, None)[0] == {}
     demo = build_demo(predictor)
     assert demo is not None
+
+
+def test_fresh_copy_uses_the_first_final_run_and_its_release_weights(monkeypatch, tmp_path):
+    """With an empty models/final, the seed-42 run folder and its release URL are used."""
+    import urllib.request
+
+    import src.predict as predict_module
+
+    final, runs = tmp_path / "models" / "final", tmp_path / "experiments" / "runs"
+    os.makedirs(final)
+    os.makedirs(runs / "run42")
+    (final / "weights.json").write_text('{"run42": "https://example.com/w.h5"}')
+    (runs / "run42" / "config.json").write_text("{}")
+    monkeypatch.delenv("FROSTLEAF_MODEL_DIR", raising=False)
+    monkeypatch.delenv("FROSTLEAF_WEIGHTS_URL", raising=False)
+    monkeypatch.setattr(predict_module, "PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(predict_module, "DEFAULT_MODEL_DIR", str(final))
+    monkeypatch.setattr(predict_module, "WEIGHTS_MANIFEST", str(final / "weights.json"))
+    asked = []
+    monkeypatch.setattr(urllib.request, "urlretrieve", lambda url, path: asked.append((url, path)))
+    chosen = resolve_model_dir()
+    assert chosen == str(runs / "run42")
+    path = predict_module._ensure_weights(chosen)
+    assert asked == [("https://example.com/w.h5", path)]
+
+
+def test_benchmark_times_the_requested_number_of_calls(monkeypatch):
+    """The warm-up call is left out of the statistics."""
+    times = iter([500.0, 10.0, 30.0, 20.0])
+    predictor = Predictor(model=object(), class_names=["a"], cfg={"data": {"image_size": 8}})
+    monkeypatch.setattr(predictor, "predict", lambda image: {"inference_ms": next(times)})
+    assert predictor.benchmark("leaf.jpg", 3) == {"runs": 3, "median_ms": 20.0, "min_ms": 10.0, "max_ms": 30.0}
