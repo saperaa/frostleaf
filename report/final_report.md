@@ -8,7 +8,9 @@ Engineer), Marawan Khaled (Evaluation & Deployment).
 
 > Every number in this report comes from `experiments/log.csv`, a run folder or a file under
 > `experiments/figures/` (test and PlantDoc: `experiments/figures/final/`); none is typed by
-> hand. Figures and tables are rebuilt by `notebooks/12_results.ipynb` into `report/figures/`.
+> hand. Result tables and charts are rebuilt by `notebooks/12_results.ipynb` into `report/figures/`,
+> the architecture drawing by `src/model_figures.py`, the ROC curves and confusion counts by
+> `src/final_curves.py`. The IEEE version of this text is `report/final_report.pdf`.
 
 ---
 
@@ -30,16 +32,31 @@ on the untouched test set**. On PlantDoc field photos the same model falls to **
 (leaf crops) and **0.13 ± 0.01** (whole photos): a lab-to-field gap of about 0.81–0.86 that no
 amount of in-lab accuracy predicts.
 
-## 1. Problem and data
+## 1. Introduction and problem
 
-**Task.** Input: an RGB leaf photo resized to 160 × 160 × 3, pixels in [0, 1]. Output: a
-38-way softmax. Loss: sparse categorical cross-entropy with balanced class weights.
-**Primary metric: macro-F1**, because a rare disease missed costs as much as a common one;
-accuracy, per-class recall and one-vs-rest ROC-AUC are secondary.
+**User and need.** A farmer or field advisor photographs a sick leaf with a phone and has to pick a
+treatment. The model predicts which of 38 crop/disease classes (14 crops) the leaf belongs to.
+
+**Cost of a wrong prediction.** The wrong disease name leads to the wrong treatment: money spent
+while the disease spreads. Calling a sick leaf healthy is worse, because nothing is treated. The
+owner of the crop pays either way, whether the disease is common or rare in our data.
+
+**Task.** Input: an RGB leaf photo resized to 160 × 160 × 3, pixels in [0, 1]. Output: a 38-way
+softmax, exactly one class per photo. Loss: sparse categorical cross-entropy (integer labels) with
+balanced class weights.
+
+**Primary metric: macro-F1**, because a rare disease that is missed costs its farmer as much as a
+common one. Accuracy would hide this: always answering the most common class gives 10.5% validation
+accuracy but 0.005 macro-F1. Accuracy, per-class precision and recall, the confusion matrix and
+one-vs-rest ROC-AUC are secondary.
+
+## 2. Data and preparation
 
 **Data.** PlantVillage colour images (Hughes & Salathé 2015; Mohanty et al. 2016), and
 PlantDoc field photos (Singh et al. 2019) as an external test of the lab-to-field gap. The
-EDA (`notebooks/01_eda.ipynb`, `notebooks/figures/findings.md`) drove five decisions:
+EDA (`notebooks/01_eda.ipynb`, `notebooks/figures/findings.md`) checked the class distribution,
+missing labels and empty files, exact duplicates, image size and mode, brightness ranges and photos
+per leaf. Pairwise feature correlation does not apply to raw pixels. Findings and decisions:
 
 | Finding | Decision |
 |---|---|
@@ -48,12 +65,22 @@ EDA (`notebooks/01_eda.ipynb`, `notebooks/figures/findings.md`) drove five decis
 | 21 groups of byte-identical images, 5 across splits | Keep one copy per group; hash check in `check_no_leakage` |
 | Diseases of the same crop look alike | Error analysis by crop; flip + rotation augmentation |
 | Background brightness differs by up to 0.51 between classes | Possible shortcut; checked with Grad-CAM and on PlantDoc |
+| No missing labels or empty files | No imputation needed |
 
 Final split: 34,633 train / 8,659 validation / 10,709 test images (train imbalance 37.7×).
-PlantDoc: 2,186 usable photos over 27 shared classes (2,184 decode in the final scoring; see §6). The test split and PlantDoc are used
-**once**, after the final model is frozen.
+PlantDoc: 2,186 usable photos over 27 shared classes (2,184 decode in the final scoring; see section 9). The test split and PlantDoc
+were scored after the final model was frozen, and no choice depends on them.
 
-## 2. Research question and related work
+**Split.** The official test set is kept. Validation is stratified by class and grouped by leaf; 290
+training images that share a leaf with the test set and 14 duplicate copies are removed first.
+**No leakage in preprocessing.** Resizing and scaling by 255 have nothing to fit; the baseline's
+standardisation and the class weights use the training split only; augmentation runs on training
+images only.
+
+**Baselines.** Majority class, and logistic regression on 32 × 32 pixels (116,774 parameters,
+balanced class weights).
+
+## 3. Research question and related work
 
 bfloat16 keeps 8 significant bits, so an update smaller than half a bf16 step (about 0.4% of
 the weight) rounds away. Fine-tuning uses small learning rates, so:
@@ -79,16 +106,42 @@ the loss happens, measured per step and per parameter group (backbone vs head) w
 optimizer state, so the effect is weight-update underflow alone; (3) the optimizer and
 weight-decay interactions (H3, H4); (4) whether the freeze matters on field photos.
 
-## 3. Methods
+## 4. Models and training
+
+![The three architectures](figures/model_architectures.png)
 
 **Models** (`src/models.py`; design notes `report/model_a_design.md`,
-`report/model_b_c_design.md`):
+`report/model_b_c_design.md`; output shape and hand count of every layer: `report/model_layers.md`).
+ResNet-50 (He et al. 2016) uses the ImageNet weights (Deng et al. 2009) of `keras.applications`:
 
 | Model | Architecture | Trainable / total params | lr |
 |---|---|---|---|
 | A | Custom CNN from scratch (4 conv blocks, BatchNorm, global pooling, dropout) | 399,142 / 400,102 | 1e-3 |
 | B | ImageNet ResNet-50, frozen, BatchNorm in inference mode, new dense head | 77,862 / 23,665,574 | 1e-3 |
 | C | B with the last stage (conv5) fine-tuned; conv4 + conv5 in the #18 ablation | 15.0M (22.1M) / 23,665,574 | 1e-5 |
+
+**Hand counts.** Conv: k·k·C_in·C_out + C_out; BatchNorm: 4·C; dense: n_in·n_out + n_out. The first
+convolution of A has 896 parameters, its head 9,766, and the head of B and C 77,862. All totals match
+`model.summary()`: A 400,102; B and C 23,665,574, of which 77,862 (B), 15,031,334 (C) and 22,119,462
+(final C) train.
+
+| Choice | Reason |
+|---|---|
+| 3 × 3 kernels, `same` padding (A) | Two stacked layers see 5 × 5 pixels with fewer weights; the size halves cleanly: 160, 80, 40, 20, 10 |
+| Four blocks, 32 to 256 filters (A) | One feature then sees 46 × 46 pixels, enough for a whole lesion; doubling filters keeps blocks 2–4 equally expensive |
+| Max pooling (A) | Whether a spot exists matters more than its exact position |
+| ReLU, He initialisation (A) | No saturation for positive inputs, so gradients reach the first block |
+| Global average pooling | Flatten would need 972,838 head weights in A and 1,945,638 in C instead of 9,766 and 77,862 |
+| 38 softmax units, cross-entropy | Exactly one class per photo; integer labels, so no one-hot vectors |
+| Dropout 0.3 | Acts in front of the only dense layer, where units most easily rely on each other |
+| Early stopping on validation loss | Ends training when the model starts to fit the training images only |
+| Frozen BatchNorm (B, C) | Batches of 32 from one dataset would overwrite the ImageNet statistics |
+| Unfreezing only the top stages (C) | Early stages hold generic edges and textures |
+
+**One training step by hand.** The loop is a custom `tf.GradientTape` step: forward pass and loss on
+the tape, gradients from the tape, optimizer update, then storage in the chosen precision. A unit test
+(`tests/test_precision.py`) does one step on a fixed batch of 8 images: the loss falls from 2.471 to
+0.395.
 
 **Training** (`src/train.py`): Adam, batch 32, early stopping on validation loss (patience 5,
 best weights restored), balanced class weights, flip + rotation on training images only,
@@ -107,9 +160,9 @@ a no-op, so round-to-nearest silently never happened (freeze rate 0.0000). Round
 works on the raw bits and is bit-identical to the cast on about 24,000 test values; the two
 affected runs were discarded and re-run.
 
-## 4. Results (validation)
+## 5. Experiments (validation)
 
-### 4.1 Models vs baselines
+### 5.1 Models vs baselines
 
 | Model | Val macro-F1 | Val accuracy |
 |---|---|---|
@@ -122,7 +175,7 @@ affected runs were discarded and re-run.
 
 ![Baselines vs models](figures/baselines_vs_models.png)
 
-### 4.2 bf16 weight storage (H1, H2)
+### 5.2 bf16 weight storage (H1, H2)
 
 | Model | fp32 | mixed | bf16 RTN | bf16 SR | Updates lost, RTN (backbone) |
 |---|---|---|---|---|---|
@@ -154,7 +207,7 @@ fine-tuning's gain over Model B while applying under a tenth of the intended upd
 
 ![H1/H2 update ratio and validation loss, 3 seeds](figures/h1_h2_freeze.png)
 
-### 4.3 Optimizer and weight decay (H3, H4)
+### 5.3 Optimizer and weight decay (H3, H4)
 
 | Optimizer | fp32 | bf16 RTN | Freeze rate (RTN) |
 |---|---|---|---|
@@ -169,18 +222,41 @@ setting:** decay of 1e-4 at lr 1e-5 is about 1e-11 per weight, far below half a 
 so neither placement changes anything (0.835 / 0.837 / 0.839). The mechanism exists at
 larger decay (`tests/test_precision.py`).
 
-### 4.4 Data and tuning ablations (#21–#23)
+### 5.4 Tuning, one factor at a time
 
-- **Class weights:** off raises overall macro-F1 (0.963 vs 0.957) but lowers mean recall on
-  the 5 smallest classes (0.935 vs 0.947); kept on.
-- **Augmentation:** none reaches 0.971 at 8 epochs on lab photos, but flip + rotation nearly
-  halves the train–validation loss gap (0.075 → 0.042); kept for field photos.
-- **Learning rate:** 1e-4 (0.967) > 1e-5 (0.957) > 1e-6 (0.877). **Batch size** at lr 1e-4:
-  32 (0.967) > 16 (0.961) > 64 (0.956).
+Reference: Model C (conv5), Adam, lr 1e-5, batch 32, dropout 0.3, class weights, flip + rotation, seed
+42, 8 epochs. The batch study ran at lr 1e-4, the better rate, with the batch-32 run there as its
+reference.
+
+| Factor | Results (val macro-F1) |
+|---|---|
+| Learning rate | 1e-4: **0.967**, 1e-5: 0.957, 1e-6: 0.877 |
+| Batch size (lr 1e-4) | 16: 0.961, 32: **0.967**, 64: 0.956 |
+| Optimizer (lr 1e-5) | SGD: 0.210, SGD + momentum: 0.878, Adam: **0.957** |
+| Unfrozen stages | conv5: 0.957, conv4 + conv5: **0.972** |
+
+### 5.5 Ablation studies
+
+| Question | Result | Conclusion |
+|---|---|---|
+| Does augmentation help? | With 0.957, without 0.971; loss gap 0.042 vs 0.075 | Costs some lab score in 8 epochs but nearly halves the overfitting gap; kept |
+| Do class weights help rare classes? | On 0.957, off 0.963; recall of the 5 smallest classes 0.947 vs 0.935 | Small gain on the classes our metric protects; kept |
+| Does dropout matter? | 0.0: 0.963, 0.3: 0.957, 0.5: 0.958 | No clear score effect; 0.3 kept |
+| Does 16-bit weight storage hurt? | fp32 0.957, RTN 0.835, SR 0.959 | Yes with round-to-nearest, no with stochastic rounding |
+| Compute or storage? | Mixed precision 0.955 | Storage |
+| Does the place of weight decay matter? | None 0.835, fused 0.837, separate 0.839 (RTN) | No effect at decay 1e-4 |
 
 ![All Phase 3 ablations](figures/ablations.png)
 
-### 4.5 Error analysis (#25)
+### 5.6 What the learning curves show
+
+- **Overfitting.** Model A's training loss falls from 1.49 to 0.20, but its validation loss is lowest
+  at epoch 5 (0.49) and then jumps between 0.84 and 2.68. Early stopping restores epoch 5.
+- **Underfitting.** At lr 1e-6 both losses are still falling after 8 epochs (0.41 and 0.31).
+- **Final model.** For seed 42 the validation loss is lowest at epoch 10 (0.041) and reaches 0.093 by
+  epoch 15 while the training loss halves: mild overfitting, undone by early stopping.
+
+### 5.7 Validation errors (#25)
 
 | Model | Validation errors | Same-crop share | Corn Common rust background ratio |
 |---|---|---|---|
@@ -193,7 +269,7 @@ the same crop (e.g. tomato target spot vs spider mites, corn grey leaf spot vs n
 blight). Grad-CAM shows Model A leaning hardest on the black lab background for Corn Common
 rust, the shortcut the EDA flagged.
 
-## 5. Final model and test results
+## 6. Final model and test results
 
 Final configuration chosen on validation (`configs/final.yaml`): Model C, conv4 + conv5
 unfrozen, lr **1e-4**, batch 32, Adam, fp32, balanced class weights, flip + rotation, up to
@@ -217,7 +293,19 @@ was then frozen and trained with seeds 42, 43 and 44 (#26):
 Fine-tuning two ResNet-50 stages at the higher learning rate, with a longer budget, adds
 about 0.012 over the best Phase 3 setting (0.972) and 0.027 over Model C (0.957).
 
-**Test set** (10,709 images, scored once by `python -m src.final_eval`, `scored.json` guards
+| Test set (10,709 images) | Macro-F1 | Accuracy | ROC-AUC |
+|---|---|---|---|
+| Majority class | 0.004 | 9.2% | 0.500 |
+| Logistic regression | 0.595 | 66.8% | 0.966 |
+| **Final model, 3 seeds** | **0.9831 ± 0.0037** | **0.9866 ± 0.0020** | 0.9999 |
+
+Both baselines were refitted and scored on the test set after the configuration was frozen
+(`python -m src.baselines --score-test`, `experiments/baselines/baseline_test_results.json`). The refit
+reaches 0.611 on validation against the logged 0.617, because the solver stops at 300 iterations before
+converging. Confusion matrix and ROC curves of the final model:
+`experiments/figures/final/confusion_matrix_test.png`, `roc_curves_test.png`.
+
+**Test set** (final model scored once by `python -m src.final_eval`, `scored.json` guards
 against a second scoring). Test macro-F1 is within 0.001 of validation, so the leaf-grouped
 split did its job: no leakage inflated the validation number. Recall is above 0.92 for every
 class; the weakest are the two corn leaf blights (0.925 and 0.936), the pair the Phase 3 error
@@ -243,17 +331,59 @@ setting: it learned PlantVillage's lighting and backgrounds along with the disea
 fix is data, not architecture: train or fine-tune on field photos (or heavy background and
 lighting augmentation) and re-measure on PlantDoc.
 
-**Error analysis** (`python -m src.final_errors` on the saved predictions, no rescoring; a
+## 7. Error analysis
+
+(`python -m src.final_errors` on the saved predictions, no rescoring; a
 *consistent* error is one all three seeds make the same way). On the test set only 27 of
 10,709 images are consistent errors: 19 are a look-alike disease of the same crop, 7 the wrong
 crop and 1 healthy vs diseased. On PlantDoc leaf crops the seeds make 6,157 ± 185 errors out
 of 7,371, and the type changes: 2,807 ± 427 per seed name the wrong crop and 2,301 ± 801
 predict a class PlantDoc does not even contain (most often *Corn: healthy*: 586 of the 844
 leaves all three seeds get wrong this way), so
-the model is not confusing similar diseases, it is failing to recognise the plant. The most
-confident errors and their Grad-CAM images are in `experiments/figures/final/errors/`.
+the model is not confusing similar diseases, it is failing to recognise the plant. The 20 most
+confident errors of each set and their Grad-CAM images are in `experiments/figures/final/errors/`.
 
-## 6. Limitations
+| Type | Test, per seed | Field crops, per seed | Example (probability) | Likely reason |
+|---|---:|---:|---|---|
+| Right crop, look-alike disease | 85 ± 10 | 811 ± 224 | Tomato yellow leaf curl virus read as bacterial spot (97%) | Similar yellowing and small spots at 160 px |
+| Wrong crop | 48 ± 3 | 2,807 ± 427 | Healthy soybean read as healthy cherry (100%) | No lesion to use; similar smooth oval leaves |
+| Healthy vs diseased | 10 ± 10 | 239 ± 73 | Peach bacterial spot read as healthy (81%) | Curled leaf, few spots visible |
+| Class absent from the set | – | 2,301 ± 801 | Tomato mosaic virus read as healthy corn (100%) | Field background and light never seen in training |
+
+**Most common confusion.** Corn grey leaf spot and corn northern leaf blight: 64 of the 430 test errors
+of the three seeds (14.9%), 40 blight leaves read as spot and 24 the other way
+(`errors/top_confusions_test.md`). Second: tomato yellow leaf curl virus read as bacterial spot (44).
+**One concrete fix:** train the final configuration at 224 instead of 160 px, about twice as many pixels
+per lesion, and compare the recall of the two corn classes on validation. The timing notebook puts the
+cost at 374 s instead of 216 s per epoch on a T4. Not run yet.
+
+## 8. Inference, demo and reproduction
+
+**Inference.** `python -m src.predict leaf.jpg` reuses the training preprocessing and returns the top
+three classes with probabilities. One photo takes about 0.17 s on a desktop CPU (Intel i5-12400F, median
+of 50 calls). The network has 94.7 MB of fp32 weights; the released file is 272 MB because it also holds
+Adam's averages.
+
+**Demo.** Gradio app (`app/app.py`) and a public website (https://frostleaf-nine.vercel.app) that runs
+the seed-42 model in the browser with 8-bit weights (23 MB). On 500 validation images it agrees with fp32
+on 498, macro-F1 0.9875 against 0.9943 (`web/PARITY.md`, branch `website`).
+
+**Reproduction.** One command reproduces the final test numbers from a fresh clone (`README.md`, #30):
+
+```
+pip install -r requirements.txt && python data/download.py
+python -m src.reproduce          # downloads the 3 final weights, re-scores the test split
+```
+
+It re-scores the test split with the 3 final weights (from the `final-model-weights` release)
+into `experiments/reproduce/` and compares every run with the committed #28 results. Run in a
+separate checkout, it matched all 12 numbers (macro-F1 and accuracy, test and its PlantDoc-class
+subset, 3 seeds) within 0.001; every difference was 0.0000. `--retrain` trains
+`configs/final.yaml` from scratch (about 3 GPU-hours) and checks the mean within 0.01, since
+training is not bit-exact across machines. The result tables and charts are rebuilt by
+`notebooks/12_results.ipynb` from saved files, with no GPU or dataset.
+
+## 9. Limitations and conclusion
 
 - Phase 3 comparisons are **one seed and 8 epochs**; differences under about 0.01 macro-F1
   should not be read as effects. Final claims use 3 seeds.
@@ -275,36 +405,29 @@ confident errors and their Grad-CAM images are in `experiments/figures/final/err
   and macro-F1 exactly before the test set was opened. Two of the 2,186 PlantDoc photos could
   not be decoded and are skipped (2,184 scored).
 
-## 7. Reproduction
+**Conclusion.**
 
-One command reproduces the final test numbers from a fresh clone (`README.md`, #30):
+1. Pure bf16 storage with round-to-nearest discards 97% of fine-tuning updates without any error message,
+   so the update ratio should be monitored, not only the loss.
+2. Stochastic rounding restores fp32 quality at the same 16 bits.
+3. The accuracy cost is small (0.009) with a trained head and large (0.122) with a random one.
+4. Transfer learning is the largest gain on this task (0.833 to 0.942 with only a new head).
+5. A test macro-F1 of 0.983 in the lab says little about the field (0.17); the model is not ready for a
+   farmer. Next: field photos in training, then higher resolution for the two corn diseases.
 
-```
-pip install -r requirements.txt && python data/download.py
-python -m src.reproduce          # downloads the 3 final weights, re-scores the test split
-```
-
-It re-scores the test split with the 3 final weights (from the `final-model-weights` release)
-into `experiments/reproduce/` and compares every run with the committed #28 results. Run in a
-separate checkout, it matched all 12 numbers (macro-F1 and accuracy, test and its PlantDoc-class
-subset, 3 seeds) within 0.001; every difference was 0.0000. `--retrain` trains
-`configs/final.yaml` from scratch (about 3 GPU-hours) and checks the mean within 0.01, since
-training is not bit-exact across machines. Every table and figure in this report is rebuilt by
-`notebooks/12_results.ipynb` from saved files, with no GPU or dataset.
-
-## 8. Contributions
+## 10. Contributions and AI use
 
 Who did what, by GitHub history (issues and merged PRs):
 
-| Member | Code | Runs and analysis |
-|---|---|---|
-| Mohamed Alaa | Repo, `src/config.py`, `src/train.py`, `src/baselines.py`, `src/reproduce.py`, EDA notebook, `notebooks/12_results.ipynb`, cache fix, project website | Baselines, Model A (#16), #21–#24 runs, final model (#26), the one-time #28 scoring run, #30 check, report |
-| Ahmed Yasser | `src/precision.py` (incl. the XLA fix), `src/models.py` (A/B/C) | #17 reference runs, #18–#20 ablations, H1/H2 seeds |
-| Mohamed Mostafa | `src/data.py`, splits, PlantDoc mapping, `src/compare_runs.py` | #21/#22 setup, PlantDoc loader |
-| Muhammed Adel | `src/experiment_log.py`, timing notebook, #23/#24 configs and plan | Colab timing runs |
-| Marawan Khaled | `src/evaluate.py`, `src/error_analysis.py`, `src/final_eval.py`, `src/final_errors.py`, `src/predict.py`, Gradio app | #25 analysis tooling, #28 scoring and error-analysis code, #29 demo |
+| Member | Work package | Files | Experiments |
+|---|---|---|---|
+| Mohamed Alaa | Tech lead, EDA, baselines, training, reproduction, report | `src/config.py`, `src/train.py`, `src/baselines.py`, `src/reproduce.py`, `01_eda.ipynb`, `12_results.ipynb`, project website | Baselines, Model A (#16), #21–#24 runs, final model (#26), final scoring (#28), reproduction check (#30) |
+| Ahmed Yasser | Model architecture and precision | `src/precision.py` (incl. the XLA fix), `src/models.py`, `src/freeze_summary.py`, `src/model_figures.py`, `src/final_curves.py`, `report/model_*.md` | #17 reference runs, #18–#20 ablations, H1/H2 seeds (#48), baselines on the test set |
+| Mohamed Mostafa | Data engineering | `src/data.py`, `data/download.py`, `data/splits/`, `data/plantdoc_class_map.csv`, `src/compare_runs.py`, `02_data_ablations.ipynb` | #21/#22 setup, PlantDoc evaluation set (#50) |
+| Muhammed Adel | Experimentation | `src/experiment_log.py`, `experiments/sanity_bf16_freeze.py`, `00_colab_timing.ipynb`, #23/#24 configs and plan | bf16 sanity experiment, Colab timing runs |
+| Marawan Khaled | Evaluation and deployment | `src/evaluate.py`, `src/error_analysis.py`, `src/final_eval.py`, `src/final_errors.py`, `src/predict.py`, `app/app.py`, `data/plantdoc_exclude.csv` | #25 analysis tooling, #28 scoring and error-analysis code, #29 demo |
 
-## 9. AI-use statement
+### AI-use statement
 
 Each member writes their own statement below: which tools they used, for what, and how they
 checked the output.
@@ -325,3 +448,7 @@ checked the output.
 - Mohanty, Hughes & Salathé. Using Deep Learning for Image-Based Plant Disease Detection. Frontiers in Plant Science, 2016.
 - Singh et al. PlantDoc: A Dataset for Visual Plant Disease Detection. 2019. arXiv:1911.10317.
 - Ahmad, El Gamal, Saraswat. Toward Generalization of Deep Learning-Based Plant Disease Identification Under Controlled and Field Conditions. IEEE Access, 2023.
+- He, Zhang, Ren, Sun. Deep Residual Learning for Image Recognition. CVPR 2016. arXiv:1512.03385.
+- Deng, Dong, Socher, Li, Li, Fei-Fei. ImageNet: A Large-Scale Hierarchical Image Database. CVPR 2009.
+- Kingma & Ba. Adam: A Method for Stochastic Optimization. ICLR 2015. arXiv:1412.6980.
+- Selvaraju et al. Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization. ICCV 2017. arXiv:1610.02391.
