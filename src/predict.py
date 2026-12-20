@@ -10,8 +10,10 @@ A *model folder* is laid out like a run folder written by src/train.py:
 
 The default folder is ``models/final/``: copy the final run folder of #26
 there (or point ``--model-dir`` / the ``FROSTLEAF_MODEL_DIR`` environment
-variable at any run folder). If the weights file is missing and
-``FROSTLEAF_WEIGHTS_URL`` is set, it is downloaded once (Hugging Face Spaces).
+variable at any run folder). In a fresh copy ``models/final/`` is empty, so the
+seed-42 final run in ``experiments/runs/`` is used. Missing weights are
+downloaded once, from ``FROSTLEAF_WEIGHTS_URL`` if it is set (Hugging Face
+Spaces), else from the GitHub release listed in ``models/final/weights.json``.
 
 Preprocessing is NOT reimplemented here: images are decoded with
 ``src.data.decode_image`` and resized/scaled with ``src.data.preprocess``,
@@ -24,6 +26,7 @@ Usage:
     python -m src.predict leaf.jpg --model-dir experiments/runs/<run_id> --top-k 5
     python -m src.predict leaf.jpg --gradcam leaf_gradcam.png   # also save a Grad-CAM overlay
     python -m src.predict leaf.jpg --json
+    python -m src.predict leaf.jpg --benchmark 50                # also time 50 predictions
 """
 
 from __future__ import annotations
@@ -39,17 +42,43 @@ from src.config import PROJECT_ROOT
 
 DEFAULT_MODEL_DIR = os.path.join(PROJECT_ROOT, "models", "final")
 WEIGHTS_FILE = "model.weights.h5"
+WEIGHTS_MANIFEST = os.path.join(DEFAULT_MODEL_DIR, "weights.json")
+
+
+def _release_urls() -> dict[str, str]:
+    """{final run ID: weights URL} from ``models/final/weights.json`` ({} if it is missing)."""
+    if not os.path.isfile(WEIGHTS_MANIFEST):
+        return {}
+    with open(WEIGHTS_MANIFEST, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def resolve_model_dir(model_dir: str | None = None) -> str:
-    """``model_dir``, else ``$FROSTLEAF_MODEL_DIR``, else ``models/final``."""
-    return model_dir or os.environ.get("FROSTLEAF_MODEL_DIR") or DEFAULT_MODEL_DIR
+    """``model_dir``, else ``$FROSTLEAF_MODEL_DIR``, else ``models/final``.
+
+    In a fresh copy of the repository ``models/final`` holds no run yet; then the
+    first final run (seed 42) is used from ``experiments/runs/``.
+    """
+    chosen = model_dir or os.environ.get("FROSTLEAF_MODEL_DIR")
+    if chosen:
+        return chosen
+    if not os.path.isfile(os.path.join(DEFAULT_MODEL_DIR, "config.json")):
+        for run_id in _release_urls():
+            run_dir = os.path.join(PROJECT_ROOT, "experiments", "runs", run_id)
+            if os.path.isfile(os.path.join(run_dir, "config.json")):
+                return run_dir
+    return DEFAULT_MODEL_DIR
 
 
 def _ensure_weights(model_dir: str) -> str:
-    """Path of the weights file, downloading it from ``$FROSTLEAF_WEIGHTS_URL`` if missing."""
+    """Path of the weights file, downloaded first if it is missing.
+
+    The address is ``$FROSTLEAF_WEIGHTS_URL`` or, for a final run folder, its
+    entry in ``models/final/weights.json`` (the project's GitHub release).
+    """
     path = os.path.join(model_dir, WEIGHTS_FILE)
-    url = os.environ.get("FROSTLEAF_WEIGHTS_URL")
+    run_id = os.path.basename(os.path.normpath(model_dir))
+    url = os.environ.get("FROSTLEAF_WEIGHTS_URL") or _release_urls().get(run_id)
     if not os.path.isfile(path) and url:
         import urllib.request
 
@@ -143,6 +172,17 @@ class Predictor:
                 "inference_ms": round(elapsed, 1),
                 "model_size_mb": None if self.model_size_mb is None else round(self.model_size_mb, 1)}
 
+    def benchmark(self, image, runs: int = 30) -> dict:
+        """Time one-image predictions; the first (warm-up) call is not counted.
+
+        Returns:
+            ``{"runs", "median_ms", "min_ms", "max_ms"}`` of the model time.
+        """
+        self.predict(image)
+        times = [self.predict(image)["inference_ms"] for _ in range(max(1, int(runs)))]
+        return {"runs": len(times), "median_ms": float(np.median(times)),
+                "min_ms": min(times), "max_ms": max(times)}
+
     def gradcam(self, image, class_index: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Grad-CAM of one image (``src.evaluate.grad_cam``) for the predicted class.
 
@@ -187,6 +227,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--model-dir", default=None, help="model folder (default: models/final)")
     parser.add_argument("--top-k", type=int, default=3)
     parser.add_argument("--gradcam", default=None, help="also save a Grad-CAM overlay PNG here")
+    parser.add_argument("--benchmark", type=int, default=0, metavar="N",
+                        help="also time N predictions of this image")
     parser.add_argument("--json", action="store_true", help="print the result as JSON")
     args = parser.parse_args(argv)
 
@@ -199,6 +241,8 @@ def main(argv: list[str] | None = None) -> None:
         os.makedirs(os.path.dirname(os.path.abspath(args.gradcam)), exist_ok=True)
         Image.fromarray(overlay(image, cam)).save(args.gradcam)
         result["gradcam"] = args.gradcam
+    if args.benchmark:
+        result["benchmark"] = predictor.benchmark(args.image, args.benchmark)
     if args.json:
         print(json.dumps(result, indent=2))
         return
@@ -208,6 +252,10 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{rank}. {short_name(name):45s} {prob:7.2%}")
     size = f", model {result['model_size_mb']} MB" if result["model_size_mb"] is not None else ""
     print(f"inference {result['inference_ms']} ms{size}")
+    if args.benchmark:
+        b = result["benchmark"]
+        print(f"benchmark: median {b['median_ms']:.1f} ms over {b['runs']} single-image calls "
+              f"(min {b['min_ms']:.1f}, max {b['max_ms']:.1f})")
     if args.gradcam:
         print(f"Grad-CAM saved to {args.gradcam}")
 

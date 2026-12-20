@@ -19,6 +19,8 @@ experiments/runs/*/model.weights.h5
 models/final/*
 !models/final/weights.json
 experiments/figures/final_smoke/
+# saved test and PlantDoc predictions (kept on the final-model-weights release)
+experiments/figures/final/predictions/
 app/examples/
 
 # Phase 4 #30: reproduction outputs (compared with experiments/figures/final/, not committed)

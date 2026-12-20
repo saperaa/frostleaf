@@ -1,4 +1,6 @@
 # FrostLeaf
+[![tests](https://github.com/saperaa/frostleaf/actions/workflows/tests.yml/badge.svg)](https://github.com/saperaa/frostleaf/actions/workflows/tests.yml)
+
 **When fine-tuning silently stops: weight-update underflow in pure-bf16 transfer learning for plant disease classification**
 AIE231 Neural Networks course project, Alamein International University.
 
@@ -46,13 +48,16 @@ pytest -q                                     # unit tests
 python data/download.py                       # PlantVillage + PlantDoc into data/raw/ (~3 min on Colab)
 python -m src.data check                      # leakage check on the committed split
 python -m src.baselines --author <name>       # both baselines on validation (~8 min on Colab CPU)
+python -m src.baselines --score-test          # final comparison: both baselines on the test split
+python -m src.model_figures                   # every layer's shape and hand count, checked against Keras
 python -m experiments.sanity_bf16_freeze      # bf16 freeze sanity check (~1 min on CPU)
 python -m src.train --config model_a.yaml --author <name>               # one training run -> experiments/log.csv
 python -m src.compare_runs --a <run_id> --b <run_id> --name <ablation>   # per-class recall + overfitting gap of two runs
 python -m src.error_analysis --runs <run_id>  # confusion matrix, ROC, worst predictions, Grad-CAM -> experiments/figures/<run_id>/
 python -m src.final_eval --runs <s42> <s43> <s44>   # Phase 4 #28: test + PlantDoc, scored ONCE -> experiments/figures/final/
 python -m src.final_errors                    # Phase 4 #28: error analysis from the saved predictions (no rescoring)
-python -m src.predict path/to/leaf.jpg        # Phase 4 #29: top-3 classes (model in models/final/)
+python -m src.final_curves                    # test ROC curves and top confusions from saved predictions
+python -m src.predict path/to/leaf.jpg        # Phase 4 #29: top-3 classes (first call downloads the 272 MB weights)
 python -m app.app --share                     # Phase 4 #29: Gradio demo with Grad-CAM
 python -m src.reproduce                       # Phase 4 #30: re-score the final model, compare with the committed numbers
 ```
@@ -60,7 +65,7 @@ Each run appends a row to `experiments/log.csv`, saves curves to `experiments/cu
 
 **Test set and PlantDoc (#28).** `src.final_eval` refuses to run before `configs/final.yaml` exists and refuses to score the same runs twice (`experiments/figures/final/scored.json`). It scores the PlantVillage test split, the same predictions on the PlantDoc classes only, PlantDoc leaf crops and PlantDoc full photos, and reports macro-F1, accuracy, per-class recall and the lab-to-field gap as mean ± std over the 3 seeds. Every prediction is saved, so report tables are rebuilt from files. Colab runner: `notebooks/09_final_evaluation.ipynb`.
 
-**Demo (#29).** Copy a run folder (`config.json`, `val_metrics.json`, `model.weights.h5`) to `models/final/`, or pass `--model-dir experiments/runs/<run_id>`. `src.predict` uses the training preprocessing (`src.data.decode_image` + `src.data.preprocess`) and also reports inference time and model size; `--gradcam out.png` saves a Grad-CAM overlay. Colab runner with a public link: `notebooks/10_demo.ipynb`. On Hugging Face Spaces, set `FROSTLEAF_MODEL_DIR` and `FROSTLEAF_WEIGHTS_URL` (direct link to the weights) and run `app/app.py`.
+**Demo (#29).** In a fresh copy, `src.predict` and `app.app` use the seed-42 final run and download its weights once from the `final-model-weights` release; after that they work offline. To use another model, copy a run folder (`config.json`, `val_metrics.json`, `model.weights.h5`) to `models/final/`, or pass `--model-dir experiments/runs/<run_id>`. One photo takes about 0.17 s on a desktop CPU (Intel i5-12400F, median of 50 calls, `--benchmark 50`). The network has 94.7 MB of fp32 weights; the released file is 272 MB because it also holds the optimizer state. `src.predict` uses the training preprocessing (`src.data.decode_image` + `src.data.preprocess`) and also reports inference time and model size; `--gradcam out.png` saves a Grad-CAM overlay. Colab runner with a public link: `notebooks/10_demo.ipynb`. On Hugging Face Spaces, set `FROSTLEAF_MODEL_DIR` and `FROSTLEAF_WEIGHTS_URL` (direct link to the weights) and run `app/app.py`.
 
 **Reproduce the final results (#30).** One command, after `pip install -r requirements.txt` and `python data/download.py`:
 ```bash
@@ -77,13 +82,13 @@ It finds the 3 final runs in `experiments/log.csv`, downloads any missing weight
 ```
 configs/      one YAML per experiment (each overrides one factor of base.yaml)
 data/         download script + data README (no raw data in git)
-notebooks/    01_eda.ipynb, 02_results.ipynb
-src/          config, data, models, precision, train, evaluate, predict
+notebooks/    00 timing, 01 EDA, 02-08 training runs, 09 final scoring, 10 demo, 11 reproduction, 12 results
+src/          config, data, models, precision, train, evaluate, error analysis, final scoring, predict, reproduce
 experiments/  log.csv (every run), curves/, sanity check
 models/       final saved model + preprocessing objects
 app/          Gradio demo (app.py)
-report/       final report: final_report.pdf (IEEE, built from final_report.tex) and final_report.md
-tests/        pytest unit tests
+report/       final report: final_report.pdf (IEEE, built from final_report.tex) and final_report.md; slides.pptx
+tests/        pytest unit tests, run on every pull request (.github/workflows/tests.yml)
 ```
 
 ## Baselines (validation split)
@@ -124,6 +129,8 @@ Model C, conv4 + conv5 unfrozen, Adam lr 1e-4, batch 32, fp32 (`configs/final.ya
 |---|---:|---:|---:|
 | Validation | 8,659 | 0.9839 ± 0.0030 | 0.9873 ± 0.0015 |
 | **PlantVillage test** | 10,709 | **0.9831 ± 0.0037** | **0.9866 ± 0.0020** |
+| Same test set, logistic regression | 10,709 | 0.595 | 0.668 |
+| Same test set, majority class | 10,709 | 0.004 | 0.092 |
 | PlantDoc leaf crops (field) | 7,371 | 0.1722 ± 0.0121 | 0.1647 ± 0.0251 |
 | PlantDoc full photos (field) | 2,184 | 0.1264 ± 0.0123 | 0.1352 ± 0.0118 |
 
