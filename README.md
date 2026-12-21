@@ -92,7 +92,7 @@ and by hand from the [Actions tab](https://github.com/saperaa/frostleaf/actions/
 | Job | What it checks |
 |---|---|
 | Lint (ruff) | syntax errors, undefined names, unused imports and variables in `src/`, `tests/`, `app/` |
-| Unit tests (pytest) | the leakage check on the committed split, then 223 unit tests with line coverage of `src/` (86%) |
+| Unit tests (pytest) | the leakage check on the committed split, then 230 unit tests with line coverage of `src/` (86%) |
 | Notebook checks | every notebook is valid and has no hard-coded local paths |
 | Report builds (LaTeX) | `report/final_report.tex` compiles; the PDF is kept as a downloadable artifact |
 
