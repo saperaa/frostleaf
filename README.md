@@ -69,7 +69,7 @@ Each run appends a row to `experiments/log.csv`, saves curves to `experiments/cu
 
 **Reproduce the final results (#30).** One command, after `pip install -r requirements.txt` and `python data/download.py`:
 ```bash
-python -m src.reproduce                  # from the final weights (minutes on a GPU)
+python -m src.reproduce                  # from the final weights (about 6 minutes on a Colab T4)
 python -m src.reproduce --retrain        # from scratch: trains final.yaml with seeds 42-44 (~3 GPU-hours), tol 0.01
 ```
 It finds the 3 final runs in `experiments/log.csv`, downloads any missing weights listed in `models/final/weights.json`, scores the test split again into `experiments/reproduce/` (never over the committed results) and checks every run's macro-F1 and accuracy against the committed #28 results (`per_run.csv`, or `summary.json` when the CSV is not checked out; default tolerance 0.001). It prints a pass/fail table, writes `experiments/reproduce/reproduce.md` and exits with code 1 if a number does not match. Colab runner: `notebooks/11_reproduce.ipynb`.
