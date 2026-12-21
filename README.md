@@ -1,5 +1,5 @@
 # FrostLeaf
-[![tests](https://github.com/saperaa/frostleaf/actions/workflows/tests.yml/badge.svg)](https://github.com/saperaa/frostleaf/actions/workflows/tests.yml)
+[![CI](https://github.com/saperaa/frostleaf/actions/workflows/ci.yml/badge.svg)](https://github.com/saperaa/frostleaf/actions/workflows/ci.yml)
 
 **When fine-tuning silently stops: weight-update underflow in pure-bf16 transfer learning for plant disease classification**
 AIE231 Neural Networks course project, Alamein International University.
@@ -74,6 +74,21 @@ python -m src.reproduce --retrain        # from scratch: trains final.yaml with 
 ```
 It finds the 3 final runs in `experiments/log.csv`, downloads any missing weights listed in `models/final/weights.json`, scores the test split again into `experiments/reproduce/` (never over the committed results) and checks every run's macro-F1 and accuracy against the committed #28 results (`per_run.csv`, or `summary.json` when the CSV is not checked out; default tolerance 0.001). It prints a pass/fail table, writes `experiments/reproduce/reproduce.md` and exits with code 1 if a number does not match. Colab runner: `notebooks/11_reproduce.ipynb`.
 
+## Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every pull request, every push to `main`,
+and by hand from the [Actions tab](https://github.com/saperaa/frostleaf/actions/workflows/ci.yml). Four jobs run in parallel:
+
+| Job | What it checks |
+|---|---|
+| Lint (ruff) | syntax errors, undefined names, unused imports and variables in `src/`, `tests/`, `app/` |
+| Unit tests (pytest) | the leakage check on the committed split, then 223 unit tests with line coverage of `src/` (86%) |
+| Notebook checks | every notebook is valid and has no hard-coded local paths |
+| Report builds (LaTeX) | `report/final_report.tex` compiles; the PDF is kept as a downloadable artifact |
+
+Each run's summary page shows the test counts, coverage per module and the report's page count.
+Every pull request shows these checks before it is reviewed, and merging into `main` needs one approving review from another member.
+
 ## Datasets
 - PlantVillage: https://huggingface.co/datasets/mohanty/PlantVillage (Hughes & Salathé 2015; Mohanty et al. 2016)
 - PlantDoc: https://github.com/pratikkayal/PlantDoc-Dataset (Singh et al. 2019), external test set only
@@ -88,7 +103,7 @@ experiments/  log.csv (every run), curves/, sanity check
 models/       final saved model + preprocessing objects
 app/          Gradio demo (app.py)
 report/       final report: final_report.pdf (IEEE, built from final_report.tex) and final_report.md; slides.pptx
-tests/        pytest unit tests, run on every pull request (.github/workflows/tests.yml)
+tests/        pytest unit tests, run by CI on every pull request and push to main (.github/workflows/ci.yml)
 ```
 
 ## Baselines (validation split)

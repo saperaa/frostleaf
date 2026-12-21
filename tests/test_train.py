@@ -12,7 +12,6 @@ from src.config import load_config
 from src.data import make_dataset
 from src.precision import PrecisionModel
 from src.train import (
-    apply_precision_policy,
     build_optimizer,
     change_name,
     config_for_model,
