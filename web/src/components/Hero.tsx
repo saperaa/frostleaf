@@ -26,6 +26,9 @@ export function Hero({
   const [mountWebgl, setMountWebgl] = useState(false);
   const [webglReady, setWebglReady] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
+  // iOS drops WebGL contexts of background tabs; then the canvas is remounted with a fresh one.
+  const [canvasKey, setCanvasKey] = useState(0);
+  const [contextLost, setContextLost] = useState(false);
   const [manualFrost, setManualFrost] = useState<number | null>(null);
   const [scrollFrost, setScrollFrost] = useState(0.38);
 
@@ -89,7 +92,7 @@ export function Hero({
             window.addEventListener('touchstart', onIntent, { passive: true, once: true });
             window.addEventListener('scroll', onIntent, { passive: true, once: true });
             window.addEventListener('keydown', onIntent, { passive: true, once: true });
-            timerId = window.setTimeout(() => scheduleIdleEnable(1200), 2500);
+            timerId = window.setTimeout(() => scheduleIdleEnable(600), 1000);
           } else {
             scheduleIdleEnable(650);
           }
@@ -145,6 +148,29 @@ export function Hero({
     setWebglReady(false);
   }, []);
   const handleWebglReady = useCallback(() => setWebglReady(true), []);
+  const handleContextLost = useCallback(() => {
+    setWebglReady(false);
+    setContextLost(true);
+  }, []);
+
+  // After a lost context, start a new canvas as soon as the page is visible again (at most 5 times).
+  useEffect(() => {
+    if (!contextLost || canvasKey >= 5) return;
+    let timer = 0;
+    const retry = () => {
+      if (document.hidden) return;
+      timer = window.setTimeout(() => {
+        setContextLost(false);
+        setCanvasKey((k) => k + 1);
+      }, 300);
+    };
+    retry();
+    document.addEventListener('visibilitychange', retry);
+    return () => {
+      document.removeEventListener('visibilitychange', retry);
+      window.clearTimeout(timer);
+    };
+  }, [contextLost, canvasKey]);
 
   const showStaticLeaf = !mountWebgl || !webglReady || webglFailed || reducedMotion;
 
@@ -222,9 +248,11 @@ export function Hero({
                 </svg>
               )}
 
-              {mountWebgl && !webglFailed && !reducedMotion && (
+              {mountWebgl && !webglFailed && !contextLost && !reducedMotion && (
                 <Suspense fallback={null}>
                   <FreezingLeafCanvas
+                    key={canvasKey}
+                    onContextLost={handleContextLost}
                     frostLevel={frostLevel}
                     theme={theme}
                     reducedMotion={reducedMotion}

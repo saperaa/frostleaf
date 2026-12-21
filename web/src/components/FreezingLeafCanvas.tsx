@@ -5,6 +5,8 @@ interface FreezingLeafCanvasProps {
   theme: 'dark' | 'light';
   reducedMotion: boolean;
   onWebglFailed?: () => void;
+  /** The browser dropped the GPU context (iOS does this to background tabs); the parent remounts. */
+  onContextLost?: () => void;
   onReady?: () => void;
 }
 
@@ -224,6 +226,7 @@ export default function FreezingLeafCanvas({
   theme,
   reducedMotion,
   onWebglFailed,
+  onContextLost,
   onReady,
 }: FreezingLeafCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -245,7 +248,6 @@ export default function FreezingLeafCanvas({
       depth: false,
       stencil: false,
       powerPreference: 'high-performance',
-      failIfMajorPerformanceCaveat: true,
     });
 
     if (!gl) {
@@ -398,9 +400,17 @@ export default function FreezingLeafCanvas({
         }, 120)
       : 0;
 
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      window.cancelAnimationFrame(rafId);
+      onContextLost?.();
+    };
+    canvas.addEventListener('webglcontextlost', handleContextLost);
+
     drawFrame(performance.now());
 
     return () => {
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
       window.cancelAnimationFrame(rafId);
       if (onPropCheck) window.clearInterval(onPropCheck);
       window.removeEventListener('pointermove', onPointerMove);
@@ -411,7 +421,7 @@ export default function FreezingLeafCanvas({
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     };
-  }, [reducedMotion, onWebglFailed, onReady]);
+  }, [reducedMotion, onWebglFailed, onContextLost, onReady]);
 
   return (
     <canvas
