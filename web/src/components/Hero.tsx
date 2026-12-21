@@ -123,7 +123,9 @@ export function Hero({
       const h = Math.max(1, window.innerHeight);
       const p = Math.max(0, Math.min(1, window.scrollY / (h * 0.9)));
       const frost = p < 0.72 ? 0.38 + (p / 0.72) * 0.57 : 0.95 - ((p - 0.72) / 0.28) * 0.45;
-      setScrollFrost(frost);
+      // Rounded so React re-renders only when the visible frost level changes (≈1% steps),
+      // not on every scroll frame; past the hero the value stays constant and nothing re-renders.
+      setScrollFrost(Math.round(frost * 100) / 100);
     };
 
     const onScroll = () => {

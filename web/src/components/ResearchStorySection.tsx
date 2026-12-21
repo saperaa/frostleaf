@@ -331,7 +331,17 @@ export function ResearchStorySection({
   }, [reducedMotion, isPresenting]);
 
   const current = steps[activeStep] ?? steps[0];
-  const animatedHeadline = useCountUp(current.headlineValue, !reducedMotion, 420);
+  // Count up only between headlines of the same quantity (same format and label). Across
+  // quantities (e.g. 8,659 images -> 0.972 macro-F1, or an F1 score -> an F1 gap) the
+  // in-between values are meaningless, so the headline jumps to the new number.
+  const unitOf = (step: { headlineFormat: string; headlineSuffix: string }) =>
+    `${step.headlineFormat}|${step.headlineSuffix}`;
+  const prevUnitRef = useRef(unitOf(current));
+  const sameUnit = prevUnitRef.current === unitOf(current);
+  useEffect(() => {
+    prevUnitRef.current = unitOf(current);
+  });
+  const animatedHeadline = useCountUp(current.headlineValue, !reducedMotion && sameUnit, 420);
 
   const formattedHeadline =
     current.headlineFormat === 'int'

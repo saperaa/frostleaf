@@ -168,13 +168,46 @@ export function App() {
       observers.push(io);
     };
 
-    observeTarget(mountSimulator, simAnchorRef.current, '360px 0px', () => setMountSimulator(true));
-    observeTarget(mountStory, storyAnchorRef.current, '500px 0px', () => setMountStory(true));
-    observeTarget(mountResults, resultsAnchorRef.current, '500px 0px', () => setMountResults(true));
+    observeTarget(mountSimulator, simAnchorRef.current, '1200px 0px', () => setMountSimulator(true));
+    observeTarget(mountStory, storyAnchorRef.current, '1200px 0px', () => setMountStory(true));
+    observeTarget(mountResults, resultsAnchorRef.current, '1200px 0px', () => setMountResults(true));
+
+    // Also mount every section soon after the first paint, one at a time while the browser is idle,
+    // so the page reaches its full height before the visitor scrolls there. Mounting only on approach
+    // made the page grow under the scroll (5.4k -> 9.3k px), which felt like the scroll stalling.
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const steps = [
+      () => setMountSimulator(true),
+      () => setMountStory(true),
+      () => setMountResults(true),
+    ];
+    let stepIndex = 0;
+    let idleHandle: number | null = null;
+    let timerHandle: number | null = null;
+    const runNext = () => {
+      idleHandle = null;
+      const step = steps[stepIndex++];
+      if (!step) return;
+      step();
+      timerHandle = window.setTimeout(scheduleNext, 120);
+    };
+    const scheduleNext = () => {
+      timerHandle = null;
+      if (w.requestIdleCallback) idleHandle = w.requestIdleCallback(runNext, { timeout: 700 });
+      else timerHandle = window.setTimeout(runNext, 50);
+    };
+    if (!(mountSimulator && mountStory && mountResults)) {
+      timerHandle = window.setTimeout(scheduleNext, 500);
+    }
 
     return () => {
       window.removeEventListener('hashchange', syncFromHash);
       for (const io of observers) io.disconnect();
+      if (timerHandle !== null) window.clearTimeout(timerHandle);
+      if (idleHandle !== null) w.cancelIdleCallback?.(idleHandle);
     };
   }, [mountSimulator, mountStory, mountResults, isPresenting]);
 
