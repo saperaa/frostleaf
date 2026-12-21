@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BonusPanel } from './BonusPanel';
 
 export interface NavItem {
   id: string;
@@ -40,6 +41,7 @@ export function Navbar({
   onGoToSlide,
 }: NavbarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bonusOpen, setBonusOpen] = useState(false);
   const [activeId, setActiveId] = useState<string>('');
   const progressRef = useRef<HTMLDivElement | null>(null);
 
@@ -199,6 +201,26 @@ export function Navbar({
 
             <button
               type="button"
+              className="nav-tool-btn nav-bonus-btn"
+              aria-haspopup="dialog"
+              aria-expanded={bonusOpen}
+              title="Bonus work beyond the requirements (4 of 4)"
+              onClick={() => setBonusOpen(true)}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M12 3L14.6 8.6L20.5 9.3L16.1 13.4L17.3 19.3L12 16.3L6.7 19.3L7.9 13.4L3.5 9.3L9.4 8.6Z"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="nav-btn-label">Bonus</span>
+              <span className="nav-bonus-count tabular" aria-label="4 of 4 done">4/4</span>
+            </button>
+
+            <button
+              type="button"
               className="nav-tool-btn"
               aria-pressed={isPresenting}
               aria-label={
@@ -258,6 +280,8 @@ export function Navbar({
           </div>
         </div>
       </div>
+
+      <BonusPanel open={bonusOpen} onClose={() => setBonusOpen(false)} />
 
       <div className="nav-progress-track" aria-hidden="true">
         <div ref={progressRef} className="nav-progress-fill" />
