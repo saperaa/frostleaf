@@ -616,7 +616,7 @@ The model is not confusing similar diseases; it is failing to recognise the plan
 \toprule
 Member & Work package & Files & Experiments \\
 \midrule
-Mohamed Alaa & Tech lead, EDA, baselines, training, reproduction, report & \code{src/config.py}, \code{src/train.py}, \code{src/baselines.py}, \code{src/reproduce.py}, \code{01\_eda.ipynb}, \code{12\_results.ipynb}, project website & Baselines, Model A, learning-rate, batch, optimizer, class-weight and augmentation runs, final model, final scoring, reproduction check \\\addlinespace[2pt]
+Mohamed Alaa & Tech lead, EDA, baselines, training, reproduction, report & \code{src/config.py}, \code{src/train.py}, \code{src/baselines.py}, \code{src/reproduce.py}, \code{src/optimize.py}, \code{01\_eda.ipynb}, \code{12\_results.ipynb}, project website & Baselines, Model A, learning-rate, batch, optimizer, class-weight and augmentation runs, final model, final scoring, reproduction check, model compression \\\addlinespace[2pt]
 Ahmed Yasser & Model architecture and precision & \code{src/precision.py} (incl.\ the XLA fix), \code{src/models.py}, \code{src/freeze\_summary.py}, \code{src/model\_figures.py}, \code{src/final\_curves.py}, \code{model\_a\_design.md}, \code{model\_b\_c\_design.md}, \code{model\_layers.md} & Reference runs, dropout, depth, precision and decay ablations, H1/H2 with 3 seeds, baselines on the test set \\\addlinespace[2pt]
 Mohamed Mostafa & Data engineering & \code{src/data.py}, \code{data/download.py}, \code{data/splits/}, \code{plantdoc\_class\_map.csv}, \code{src/compare\_runs.py}, \code{02\_data\_ablations.ipynb} & Class-weight and augmentation setup, PlantDoc evaluation set \\\addlinespace[2pt]
 Muhammed Adel & Experimentation & \code{src/experiment\_log.py}, \code{sanity\_bf16\_freeze.py}, \code{00\_colab\_timing.ipynb}, learning-rate, batch and optimizer configs and plan & bf16 sanity experiment, Colab timing runs \\\addlinespace[2pt]
@@ -639,6 +639,29 @@ because it also holds Adam's two averages for every trainable weight.
 it to 8-bit weights (23 MB). On 500 validation images the compressed model gives the same answer as
 fp32 on 498, with macro-F1 0.9875 against 0.9943 (\code{web/PARITY.md}, branch \code{website}).
 
+\textbf{Model size and speed.} \code{python -m src.optimize} converts the final model to TensorFlow
+Lite with post-training float16 and int8 (dynamic-range) quantization and measures each on the
+8,659 validation images (Table~\ref{tab:optimize}; CPU, 2 threads, median of 50 single-image calls).
+The int8 model is 4$\times$ smaller and gives the same top-1 class as the Keras model on 99.88\% of
+images, with no loss of macro-F1. Its 7$\times$ speed-up uses this CPU's int8 instructions; the size
+gain holds on any hardware. The test set was not used.
+
+\begin{table}[!t]
+\centering
+\caption{Final model (seed 42) after post-training quantization, validation split}
+\label{tab:optimize}
+\begin{tabular}{lrrrr}
+\hline
+Variant & Size (MB) & ms / image & Val macro-F1 & Same top-1 \\
+\hline
+Keras fp32 & 95.1 & 40.9 & 0.9849 & -- \\
+TFLite fp32 & 94.3 & 24.2 & 0.9849 & 100.00\% \\
+TFLite fp16 & 47.2 & 26.1 & 0.9851 & 99.98\% \\
+TFLite int8 & 24.0 & 5.8 & 0.9856 & 99.88\% \\
+\hline
+\end{tabular}
+\end{table}
+
 \textbf{Reproduction.} One command reproduces the final test numbers from a fresh clone:
 \begin{center}
 \code{pip install -r requirements.txt}\\
@@ -647,7 +670,8 @@ fp32 on 498, with macro-F1 0.9875 against 0.9943 (\code{web/PARITY.md}, branch \
 \end{center}
 It downloads the 3 final weights, re-scores the test split and compares every run with the
 committed results. Run in a separate checkout, it matched all 12 numbers (macro-F1 and accuracy,
-test and its PlantDoc-class subset, 3 seeds) within 0.001; every difference was 0.0000.
+test and its PlantDoc-class subset, 3 seeds) within 0.001; every difference was 0.0000. On a fresh Colab
+session with a T4 GPU the check takes about 6 minutes (\code{notebooks/11\_reproduce.ipynb}).
 \code{-{}-retrain} trains the final configuration from scratch (about 3 GPU-hours) and checks the
 mean within 0.01, since training is not bit-exact across machines. The result tables and
 charts are rebuilt by \code{notebooks/12\_results.ipynb}, the architecture drawing by

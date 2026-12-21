@@ -1,0 +1,43 @@
+{
+  "meta": {
+    "run": "20261215-1530-modelC-ref-s42",
+    "n_images": 8659,
+    "threads": 2,
+    "repeats": 50,
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "tensorflow": "2.21.0"
+  },
+  "rows": [
+    {
+      "variant": "keras_fp32",
+      "size_mb": 95.14884,
+      "latency_ms": 40.87962150003932,
+      "macro_f1": 0.9848956344489578,
+      "accuracy": 0.9878738884397736
+    },
+    {
+      "variant": "tflite_fp32",
+      "size_mb": 94.305416,
+      "latency_ms": 24.177637999969193,
+      "macro_f1": 0.9848956344489578,
+      "accuracy": 0.9878738884397736,
+      "agreement_with_keras": 1.0
+    },
+    {
+      "variant": "tflite_fp16",
+      "size_mb": 47.221816,
+      "latency_ms": 26.085918500029948,
+      "macro_f1": 0.9851010053969279,
+      "accuracy": 0.9881048619933017,
+      "agreement_with_keras": 0.9997690264464719
+    },
+    {
+      "variant": "tflite_int8",
+      "size_mb": 24.02752,
+      "latency_ms": 5.820863999815629,
+      "macro_f1": 0.9856417712325906,
+      "accuracy": 0.988566809100358,
+      "agreement_with_keras": 0.9988451322323594
+    }
+  ]
+}

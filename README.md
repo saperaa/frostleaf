@@ -41,10 +41,20 @@ Setting studied: **bf16 weight storage + fp32 optimizer state** (controlled isol
 - **Phase 3 (models training): done.** `src/train.py`, Models A–C, all ablations (#17–#24) and validation error analysis (#25) are complete; all three neural models beat both baselines, H1 and H2 are supported, H3 is partly supported, and H4 shows no effect at `wd = 1e-4`.
 - **Phase 4 (final results): done.** Final model with 3 seeds (#26), H1/H2 with 3 seeds (#48), PlantDoc set (#50), test and PlantDoc scored once (#28), demo (#29), results notebook (#27), reproduction check (#30), report (#31) and slides (#32).
 
+## Bonus work (rubric section 5)
+
+| Bonus item | What we did | Evidence |
+|---|---|---|
+| Deployed public demo | The final ResNet-50 runs on a Vercel server: upload a leaf photo, get the top-3 classes, an occlusion heatmap, and a "not sure" flag below 90% confidence | [frostleaf-nine.vercel.app](https://frostleaf-nine.vercel.app), code on the `website` branch |
+| Unit tests with continuous integration | 230 pytest tests plus lint, notebook checks and a report build on every pull request and push to `main` | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [Actions runs](https://github.com/saperaa/frostleaf/actions) |
+| Second dataset to test generalization | PlantDoc field photos (27 shared classes): macro-F1 0.17 on leaf crops and 0.13 on full photos vs 0.98 on the lab test set | `src/final_eval.py`, `experiments/figures/final/summary.md`, report section VI |
+| Model size and speed optimization, measured | Post-training float16 and int8 quantization to TensorFlow Lite: int8 is 4x smaller (95.1 → 24.0 MB) and 7x faster on CPU (40.9 → 5.8 ms per image), validation macro-F1 unchanged (0.9849 → 0.9856), same top-1 as Keras on 99.88% of images | `python -m src.optimize`, [`experiments/optimization/results.md`](experiments/optimization/results.md) |
+
 ## Setup and commands
 ```bash
 pip install -r requirements.txt               # Python 3.12 (Colab)
 pytest -q                                     # unit tests
+python -m src.optimize                        # model size and speed: TFLite fp16 / int8 vs Keras (bonus)
 python data/download.py                       # PlantVillage + PlantDoc into data/raw/ (~3 min on Colab)
 python -m src.data check                      # leakage check on the committed split
 python -m src.baselines --author <name>       # both baselines on validation (~8 min on Colab CPU)
