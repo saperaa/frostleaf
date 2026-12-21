@@ -1,0 +1,101 @@
+# Continuous integration for FrostLeaf.
+# Runs on every pull request and every push to main (and by hand from the Actions tab).
+# Four jobs: lint, data-split leakage check + unit tests with coverage, notebook checks,
+# and a build of the IEEE report. Each job writes its results to the run's summary page.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  TF_CPP_MIN_LOG_LEVEL: "2"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install ruff==0.16.9
+      - name: Syntax errors, undefined names, unused imports and variables
+        run: ruff check src tests app --select E9,F63,F7,F82,F401,F841 --output-format github
+
+  tests:
+    name: Unit tests (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install pinned requirements
+        run: pip install -r requirements.txt pytest-cov==7.1.0
+      - name: Leakage check on the committed split (no leaf or image in two splits)
+        run: python -m src.data check
+      - name: Unit tests with coverage
+        run: |
+          pytest -q --junitxml=test-results.xml \
+            --cov=src --cov-report=term --cov-report=xml:coverage.xml
+      - name: Write the test summary
+        if: always()
+        run: python .github/scripts/ci_summary.py test-results.xml coverage.xml >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: |
+            test-results.xml
+            coverage.xml
+
+  notebooks:
+    name: Notebook checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install nbformat==5.11.1
+      - name: Every notebook is valid and has no hard-coded local paths
+        run: python .github/scripts/check_notebooks.py notebooks >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    name: Report builds (LaTeX)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build report/final_report.tex
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: final_report.tex
+          working_directory: report
+      - name: Page count
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          echo "### Report: $(pdfinfo report/final_report.pdf | awk '/^Pages/ {print $2}') pages, built without errors" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-report-pdf
+          path: report/final_report.pdf

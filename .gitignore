@@ -26,6 +26,11 @@ app/examples/
 # Phase 4 #30: reproduction outputs (compared with experiments/figures/final/, not committed)
 experiments/reproduce/
 
+# test coverage output
+.coverage
+coverage.xml
+test-results.xml
+
 # bonus: optimized model files (rebuilt by python -m src.optimize)
 experiments/optimization/*.tflite
 experiments/optimization/*.weights.h5
