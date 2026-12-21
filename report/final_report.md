@@ -368,6 +368,17 @@ Adam's averages.
 the seed-42 model in the browser with 8-bit weights (23 MB). On 500 validation images it agrees with fp32
 on 498, macro-F1 0.9875 against 0.9943 (`web/PARITY.md`, branch `website`).
 
+**Model size and speed.** `python -m src.optimize` converts the final model to TensorFlow Lite with post-training float16 and int8 (dynamic-range) quantization and measures each on the 8,659 validation images (CPU, 2 threads, median of 50 single-image calls). The test set was not used.
+
+| Variant | Size (MB) | ms / image | Val macro-F1 | Same top-1 as Keras |
+|---|---|---|---|---|
+| Keras fp32 | 95.1 | 40.9 | 0.9849 | – |
+| TFLite fp32 | 94.3 | 24.2 | 0.9849 | 100.00% |
+| TFLite fp16 | 47.2 | 26.1 | 0.9851 | 99.98% |
+| TFLite int8 | 24.0 | 5.8 | 0.9856 | 99.88% |
+
+The int8 model is 4× smaller with no loss of macro-F1. Its 7× speed-up uses this CPU's int8 instructions; the size gain holds on any hardware.
+
 **Reproduction.** One command reproduces the final test numbers from a fresh clone (`README.md`, #30):
 
 ```
@@ -421,7 +432,7 @@ Who did what, by GitHub history (issues and merged PRs):
 
 | Member | Work package | Files | Experiments |
 |---|---|---|---|
-| Mohamed Alaa | Tech lead, EDA, baselines, training, reproduction, report | `src/config.py`, `src/train.py`, `src/baselines.py`, `src/reproduce.py`, `01_eda.ipynb`, `12_results.ipynb`, project website | Baselines, Model A (#16), #21–#24 runs, final model (#26), final scoring (#28), reproduction check (#30) |
+| Mohamed Alaa | Tech lead, EDA, baselines, training, reproduction, report | `src/config.py`, `src/train.py`, `src/baselines.py`, `src/reproduce.py`, `src/optimize.py`, `01_eda.ipynb`, `12_results.ipynb`, project website | Baselines, Model A (#16), #21–#24 runs, final model (#26), final scoring (#28), reproduction check (#30), model compression |
 | Ahmed Yasser | Model architecture and precision | `src/precision.py` (incl. the XLA fix), `src/models.py`, `src/freeze_summary.py`, `src/model_figures.py`, `src/final_curves.py`, `report/model_*.md` | #17 reference runs, #18–#20 ablations, H1/H2 seeds (#48), baselines on the test set |
 | Mohamed Mostafa | Data engineering | `src/data.py`, `data/download.py`, `data/splits/`, `data/plantdoc_class_map.csv`, `src/compare_runs.py`, `02_data_ablations.ipynb` | #21/#22 setup, PlantDoc evaluation set (#50) |
 | Muhammed Adel | Experimentation | `src/experiment_log.py`, `experiments/sanity_bf16_freeze.py`, `00_colab_timing.ipynb`, #23/#24 configs and plan | bf16 sanity experiment, Colab timing runs |
