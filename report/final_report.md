@@ -415,7 +415,7 @@ training is not bit-exact across machines. The result tables and charts are rebu
 5. A test macro-F1 of 0.983 in the lab says little about the field (0.17); the model is not ready for a
    farmer. Next: field photos in training, then higher resolution for the two corn diseases.
 
-## 10. Contributions and AI use
+## 10. Contributions
 
 Who did what, by GitHub history (issues and merged PRs):
 
@@ -426,17 +426,6 @@ Who did what, by GitHub history (issues and merged PRs):
 | Mohamed Mostafa | Data engineering | `src/data.py`, `data/download.py`, `data/splits/`, `data/plantdoc_class_map.csv`, `src/compare_runs.py`, `02_data_ablations.ipynb` | #21/#22 setup, PlantDoc evaluation set (#50) |
 | Muhammed Adel | Experimentation | `src/experiment_log.py`, `experiments/sanity_bf16_freeze.py`, `00_colab_timing.ipynb`, #23/#24 configs and plan | bf16 sanity experiment, Colab timing runs |
 | Marawan Khaled | Evaluation and deployment | `src/evaluate.py`, `src/error_analysis.py`, `src/final_eval.py`, `src/final_errors.py`, `src/predict.py`, `app/app.py`, `data/plantdoc_exclude.csv` | #25 analysis tooling, #28 scoring and error-analysis code, #29 demo |
-
-### AI-use statement
-
-Each member writes their own statement below: which tools they used, for what, and how they
-checked the output.
-
-- **Mohamed Alaa:** [to write]
-- **Ahmed Yasser:** [to write]
-- **Mohamed Mostafa:** [to write]
-- **Muhammed Adel:** [to write]
-- **Marawan Khaled:** [to write]
 
 ## References
 
